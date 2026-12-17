@@ -1,0 +1,15 @@
+node_modules/
+.impeccable/
+.taste-skill/
+app-dist/
+tsconfig.tsbuildinfo
+caixafacil-discloud.zip
+discloud.config
+data/
+.env
+.env.*
+*.mp4
+*.jpeg
+*.jpg
+*.md
+linkedin-kit/*.pdf

@@ -1,0 +1,151 @@
+@import "tailwindcss";
+
+:root {
+  --p-bg: #f7f9f8;
+  --p-surface: #ebf0ee;
+  --p-card: #ffffff;
+  --p-ink: #06525c;
+  --p-ink-strong: #04383f;
+  --p-muted: #2f737d;
+  --p-action: #06525c;
+  --p-action-hover: #043d45;
+  --p-action-ink: #f7f9f8;
+  --p-border: rgba(6, 82, 92, 0.14);
+  --p-border-strong: rgba(6, 82, 92, 0.28);
+
+  --p-success-bg: #dcfce7;
+  --p-success-ink: #14532d;
+  --p-success-border: #86efac;
+
+  --p-warn-bg: #fef9c3;
+  --p-warn-ink: #854d0e;
+  --p-warn-border: #fde047;
+
+  --p-danger-bg: #fee2e2;
+  --p-danger-ink: #991b1b;
+  --p-danger-border: #fca5a5;
+
+  --ease-ui: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --font-ui: "Host Grotesk", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--p-bg);
+  color: var(--p-ink-strong);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background-color: rgba(6, 82, 92, 0.18);
+  color: var(--p-ink-strong);
+}
+
+input,
+select,
+textarea {
+  caret-color: var(--p-action);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: 100;
+  background: var(--p-action);
+  color: var(--p-action-ink);
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.875rem;
+  text-decoration: none;
+  transition: top 150ms var(--ease-ui);
+}
+
+.skip-link:focus {
+  top: 12px;
+  outline: 2px solid var(--p-ink-strong);
+  outline-offset: 2px;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--p-action);
+  outline-offset: 2px;
+}
+
+.ui-transition {
+  transition-property: background-color, border-color, color, transform, opacity, box-shadow;
+  transition-duration: 160ms;
+  transition-timing-function: var(--ease-ui);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Regras de impressão profissional A4 */
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-sheet-wrapper {
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    width: 100% !important;
+    max-width: none !important;
+  }
+
+  .print-table {
+    width: 100%;
+    border-collapse: collapse;
+    color: #111111 !important;
+  }
+
+  .print-table thead {
+    display: table-header-group;
+  }
+
+  .print-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-table th,
+  .print-table td {
+    border: 1px solid #333333 !important;
+    color: #111111 !important;
+  }
+}
