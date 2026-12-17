@@ -1,21 +1,11 @@
-const brlFormatter = new Intl.NumberFormat('pt-BR', {
-  style: 'currency',
-  currency: 'BRL',
-});
+import {
+  formatBRL,
+  formatBRLPlain,
+  formatCompetenciaLabel,
+  formatDateBR,
+} from '../../shared/format.mjs';
 
-const numberFormatter = new Intl.NumberFormat('pt-BR', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-
-export function formatBRL(cents: number, hidden = false): string {
-  if (hidden) return 'R$ •••••';
-  return brlFormatter.format(cents / 100);
-}
-
-export function formatBRLPlain(cents: number): string {
-  return numberFormatter.format(cents / 100);
-}
+export { formatBRL, formatBRLPlain, formatCompetenciaLabel, formatDateBR };
 
 export function formatPercent(percent: number): string {
   const clean = Number.isInteger(percent)
@@ -72,23 +62,6 @@ export function buildWhatsAppUrl(telefone: string, mensagem: string): string | n
   if (digits.length < 10) return null;
   const withCountry = digits.startsWith('55') && digits.length >= 12 ? digits : `55${digits}`;
   return `https://wa.me/${withCountry}?text=${encodeURIComponent(mensagem)}`;
-}
-
-export function formatDateBR(isoDate: string): string {
-  const parts = isoDate.split('-');
-  if (parts.length !== 3) return isoDate;
-  return `${parts[2]}/${parts[1]}/${parts[0]}`;
-}
-
-export function formatCompetenciaLabel(competencia: string): string {
-  const [anoStr, mesStr] = competencia.split('-');
-  const ano = Number(anoStr);
-  const mes = Number(mesStr);
-  if (!ano || !mes || mes < 1 || mes > 12) return competencia;
-  const date = new Date(ano, mes - 1, 1);
-  const nomeMes = date.toLocaleDateString('pt-BR', { month: 'long' });
-  const capitalizado = nomeMes.charAt(0).toUpperCase() + nomeMes.slice(1);
-  return `${capitalizado} de ${ano}`;
 }
 
 export function padDia(dia: number): string {

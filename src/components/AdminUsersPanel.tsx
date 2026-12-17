@@ -14,6 +14,7 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
+import { formatDateTimeBR as formatDateTimeShared } from '../../shared/format.mjs';
 import {
   countEnabledPermissions,
   PERMISSION_KEYS,
@@ -49,15 +50,7 @@ type SubTab = 'users' | 'audit';
 
 function formatDateTimeBR(iso: string | null): string {
   if (!iso) return 'Nunca acessou';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString('pt-BR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return formatDateTimeShared(iso, '—');
 }
 
 function getRoleBadgeStyle(role: UserRole): { bg: string; border: string; color: string } {

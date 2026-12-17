@@ -1,5 +1,4 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
 import path from 'node:path';
 import pg from 'pg';
 import {
@@ -9,6 +8,7 @@ import {
   sanitizeCustomPermissions,
 } from '../shared/permissions.mjs';
 import { hashSecret } from './auth.js';
+import { createLocalStore } from './localStore.js';
 
 const { Pool } = pg;
 
@@ -114,56 +114,10 @@ export function createDatabase({ rootDir }) {
   let sessionSecret = (process.env.APP_SECRET ?? '').trim();
   let setupToken = (process.env.SETUP_TOKEN ?? '').trim();
 
-  function ensureDataDir() {
-    fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-    fs.accessSync(dataDir, fs.constants.W_OK);
-  }
-
-  function readLocalStore() {
-    if (!fs.existsSync(localFile)) {
-      return {
-        users: [],
-        states: {},
-        meta: {},
-        audit_logs: [],
-        ledgers: [],
-        user_ledgers: [],
-        receipts: [],
-        client_portals: [],
-      };
-    }
-    try {
-      const parsed = JSON.parse(fs.readFileSync(localFile, 'utf8'));
-      return {
-        users: Array.isArray(parsed.users) ? parsed.users : [],
-        states: parsed.states && typeof parsed.states === 'object' ? parsed.states : {},
-        meta: parsed.meta && typeof parsed.meta === 'object' ? parsed.meta : {},
-        audit_logs: Array.isArray(parsed.audit_logs) ? parsed.audit_logs : [],
-        ledgers: Array.isArray(parsed.ledgers) ? parsed.ledgers : [],
-        user_ledgers: Array.isArray(parsed.user_ledgers) ? parsed.user_ledgers : [],
-        receipts: Array.isArray(parsed.receipts) ? parsed.receipts : [],
-        client_portals: Array.isArray(parsed.client_portals) ? parsed.client_portals : [],
-      };
-    } catch {
-      return {
-        users: [],
-        states: {},
-        meta: {},
-        audit_logs: [],
-        ledgers: [],
-        user_ledgers: [],
-        receipts: [],
-        client_portals: [],
-      };
-    }
-  }
-
-  function writeLocalStore(store) {
-    ensureDataDir();
-    const tmp = path.join(dataDir, `caixafacil-db.${crypto.randomBytes(6).toString('hex')}.tmp`);
-    fs.writeFileSync(tmp, JSON.stringify(store, null, 2), { encoding: 'utf8', mode: 0o600 });
-    fs.renameSync(tmp, localFile);
-  }
+  const { ensureDataDir, readLocalStore, writeLocalStore, resetCache: resetLocalCache } = createLocalStore({
+    dataDir,
+    localFile,
+  });
 
   async function initPostgres() {
     pool = createPgPool(databaseUrl);
@@ -273,6 +227,7 @@ export function createDatabase({ rootDir }) {
   }
 
   async function initLocal() {
+    resetLocalCache();
     ensureDataDir();
     const store = readLocalStore();
     let dirty = false;

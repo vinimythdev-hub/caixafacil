@@ -2,6 +2,7 @@ node_modules/
 .impeccable/
 .taste-skill/
 app-dist/
+graphify-out/
 tsconfig.tsbuildinfo
 caixafacil-discloud.zip
 discloud.config

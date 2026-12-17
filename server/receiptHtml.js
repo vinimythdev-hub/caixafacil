@@ -1,4 +1,11 @@
 import { drawCaixaFacilLogoOnCanvas, getCaixaFacilLogoSvg } from '../shared/brandMark.mjs';
+import {
+  escapeHtml,
+  escapeJsonForScript,
+  formatBRL,
+  formatDateBR,
+  formatDateTimeBR,
+} from '../shared/format.mjs';
 
 const FAVICON_DATA_URI = `data:image/svg+xml,${encodeURIComponent(getCaixaFacilLogoSvg({ size: 36, variant: 'mark' }))}`;
 
@@ -85,44 +92,6 @@ export function sanitizeReceiptPayload(raw) {
       formaPagamento,
     },
   };
-}
-
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-function escapeJsonForScript(obj) {
-  return JSON.stringify(obj)
-    .replace(/</g, '\\u003c')
-    .replace(/>/g, '\\u003e')
-    .replace(/&/g, '\\u0026');
-}
-
-function formatBRL(cents) {
-  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format((cents ?? 0) / 100);
-}
-
-function formatDateBR(iso) {
-  const parts = String(iso ?? '').split('-');
-  if (parts.length !== 3) return String(iso ?? '');
-  return `${parts[2]}/${parts[1]}/${parts[0]}`;
-}
-
-function formatDateTimeBR(iso) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString('pt-BR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 }
 
 function getTypeInfo(payload) {

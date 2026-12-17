@@ -1,24 +1,20 @@
 import QRCode from 'qrcode';
 import { getCaixaFacilLogoSvg } from '../shared/brandMark.mjs';
+import {
+  diffDaysISO,
+  escapeHtml,
+  escapeJsonForScript,
+  formatBRL,
+  formatCompetenciaLabel,
+  formatDateBR,
+  getBrazilTodayISO,
+} from '../shared/format.mjs';
 import { getDataVencimentoNaCompetencia } from '../shared/ledgerSummary.mjs';
 import { buildPixBrCode, normalizePixTxid } from '../shared/pixBrCode.mjs';
 
-const FAVICON_DATA_URI = `data:image/svg+xml,${encodeURIComponent(getCaixaFacilLogoSvg({ size: 36, variant: 'mark' }))}`;
+export { getBrazilTodayISO };
 
-const MESES_PT = [
-  'Janeiro',
-  'Fevereiro',
-  'Março',
-  'Abril',
-  'Maio',
-  'Junho',
-  'Julho',
-  'Agosto',
-  'Setembro',
-  'Outubro',
-  'Novembro',
-  'Dezembro',
-];
+const FAVICON_DATA_URI = `data:image/svg+xml,${encodeURIComponent(getCaixaFacilLogoSvg({ size: 36, variant: 'mark' }))}`;
 
 export function isValidPortalToken(token) {
   return typeof token === 'string' && /^[A-Za-z0-9_-]{16,48}$/.test(token);
@@ -34,61 +30,6 @@ export function maskPhoneBR(tel) {
   const last4 = getClientPhoneLast4(tel);
   if (!last4) return 'Telefone não informado';
   return `(**) *****-${last4}`;
-}
-
-export function getBrazilTodayISO(now = new Date()) {
-  try {
-    return new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'America/Sao_Paulo',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(now);
-  } catch {
-    return now.toISOString().slice(0, 10);
-  }
-}
-
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-function escapeJsonForScript(obj) {
-  return JSON.stringify(obj)
-    .replace(/</g, '\\u003c')
-    .replace(/>/g, '\\u003e')
-    .replace(/&/g, '\\u0026');
-}
-
-function formatBRL(cents) {
-  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format((cents ?? 0) / 100);
-}
-
-function formatDateBR(iso) {
-  const parts = String(iso ?? '').split('-');
-  if (parts.length !== 3) return String(iso ?? '');
-  return `${parts[2]}/${parts[1]}/${parts[0]}`;
-}
-
-function formatCompetenciaLabel(competencia) {
-  const [ano, mes] = String(competencia ?? '').split('-');
-  const m = Number(mes);
-  if (!ano || !Number.isInteger(m) || m < 1 || m > 12) return String(competencia ?? '');
-  return `${MESES_PT[m - 1]} de ${ano}`;
-}
-
-function diffDaysISO(laterISO, earlierISO) {
-  const [y1, m1, d1] = laterISO.split('-').map(Number);
-  const [y2, m2, d2] = earlierISO.split('-').map(Number);
-  if (!y1 || !y2) return 0;
-  const t1 = Date.UTC(y1, m1 - 1, d1);
-  const t2 = Date.UTC(y2, m2 - 1, d2);
-  return Math.max(0, Math.round((t1 - t2) / 86400000));
 }
 
 function normalizeWhatsAppPhone(raw) {
@@ -436,7 +377,7 @@ export function renderClientPortalPage(context, { now = new Date() } = {}) {
         if (emp.dataVencimentoCombinada) {
           if (emp.dataVencimentoCombinada < todayISO) {
             badgeStatus = 'atrasado';
-            badgeLabel = `Atrasado (${diffDaysISO(todayISO, emp.dataVencimentoCombinada)}d)`;
+            badgeLabel = `Atrasado (${Math.max(1, diffDaysISO(emp.dataVencimentoCombinada, todayISO))}d)`;
           } else if (emp.dataVencimentoCombinada === todayISO) {
             badgeStatus = 'vence_hoje';
             badgeLabel = 'Vence hoje';
@@ -518,7 +459,7 @@ export function renderClientPortalPage(context, { now = new Date() } = {}) {
         totalJuroPendenteMes += emp.juroMensalValor ?? 0;
         if (vencISO < todayISO) {
           badgeStatus = 'atrasado';
-          badgeLabel = `Atrasado (${diffDaysISO(todayISO, vencISO)}d)`;
+          badgeLabel = `Atrasado (${Math.max(1, diffDaysISO(vencISO, todayISO))}d)`;
         } else if (vencISO === todayISO) {
           badgeStatus = 'vence_hoje';
           badgeLabel = 'Vence hoje';
