@@ -177,6 +177,38 @@ export function montarAgendaMes(
   return linhas;
 }
 
+export type OrdenacaoAgenda = 'dia' | 'urgencia';
+
+const STATUS_PRIORITY_URGENCIA: Record<StatusCobrancaMes, number> = {
+  atrasado: 0,
+  vence_hoje: 1,
+  a_vencer: 2,
+  pago: 3,
+  quitado: 4,
+};
+
+export function ordenarLinhasAgenda(
+  linhas: LinhaAgendaMes[],
+  ordenacao: OrdenacaoAgenda = 'dia',
+): LinhaAgendaMes[] {
+  const copy = [...linhas];
+  copy.sort((a, b) => {
+    if (ordenacao === 'urgencia') {
+      const pa = STATUS_PRIORITY_URGENCIA[a.statusMes];
+      const pb = STATUS_PRIORITY_URGENCIA[b.statusMes];
+      if (pa !== pb) return pa - pb;
+      if (a.statusMes === 'atrasado' && b.statusMes === 'atrasado' && a.diasAtraso !== b.diasAtraso) {
+        return b.diasAtraso - a.diasAtraso;
+      }
+    }
+    if (a.emprestimo.diaVencimento !== b.emprestimo.diaVencimento) {
+      return a.emprestimo.diaVencimento - b.emprestimo.diaVencimento;
+    }
+    return a.cliente.nome.localeCompare(b.cliente.nome, 'pt-BR');
+  });
+  return copy;
+}
+
 export function calcularResumoMes(linhas: LinhaAgendaMes[]): ResumoMes {
   let totalEmprestadoAtivo = 0;
   let totalJurosPrevistos = 0;

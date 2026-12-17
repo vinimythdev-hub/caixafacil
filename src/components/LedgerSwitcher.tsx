@@ -8,6 +8,7 @@ interface LedgerSwitcherProps {
   isOverviewActive: boolean;
   isAdmin: boolean;
   compact?: boolean;
+  switching?: boolean;
   onSelectLedger: (ledgerId: string) => void;
   onSelectOverview: () => void;
   onNewLedger?: () => void;
@@ -20,6 +21,7 @@ export function LedgerSwitcher({
   isOverviewActive,
   isAdmin,
   compact = false,
+  switching = false,
   onSelectLedger,
   onSelectOverview,
   onNewLedger,
@@ -75,11 +77,13 @@ export function LedgerSwitcher({
     <div ref={containerRef} className={`relative ${compact ? 'w-full' : 'shrink-0'}`}>
       <button
         type="button"
+        disabled={switching}
+        aria-busy={switching}
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label={`Caderneta ativa: ${label}`}
-        className={`ui-transition inline-flex min-h-10 items-center justify-between gap-2 rounded-lg border bg-white px-3 py-1.5 text-xs font-semibold hover:bg-[#ebf0ee] active:scale-[0.99] ${
+        className={`ui-transition inline-flex min-h-10 items-center justify-between gap-2 rounded-lg border bg-white px-3 py-1.5 text-xs font-semibold hover:bg-[#ebf0ee] active:scale-[0.99] disabled:cursor-wait disabled:opacity-65 ${
           compact ? 'w-full' : 'max-w-[260px]'
         }`}
         style={{
@@ -94,7 +98,7 @@ export function LedgerSwitcher({
           ) : (
             <BookOpen className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--p-action)' }} />
           )}
-          <span className="truncate">{label}</span>
+          <span className="truncate">{switching ? 'Carregando...' : label}</span>
           {!isOverviewActive && activeLedger?.archived && (
             <span
               className="rounded px-1.5 py-0.5 text-[10px] font-semibold"

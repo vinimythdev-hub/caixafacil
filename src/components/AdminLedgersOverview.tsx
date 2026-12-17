@@ -206,7 +206,7 @@ export function AdminLedgersOverview({
             onChange={(e) => setBuscaGlobal(e.target.value)}
             placeholder="Buscar cliente em todas as cadernetas (nome ou telefone)..."
             aria-label="Buscar cliente em todas as cadernetas"
-            className="min-h-11 w-full rounded-xl border bg-white py-2.5 pr-10 pl-10 text-sm"
+            className="min-h-11 w-full rounded-xl border bg-white py-2.5 pr-10 pl-10 text-base sm:text-sm"
             style={{ borderColor: 'var(--p-border-strong)' }}
           />
           {buscaGlobal && (

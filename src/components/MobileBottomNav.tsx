@@ -1,4 +1,4 @@
-import { Archive, CalendarDays, LayoutGrid, Users } from 'lucide-react';
+import { Archive, CalendarDays, LayoutGrid, Users, Wallet } from 'lucide-react';
 
 export type AbaAtivaMobile = 'agenda' | 'clientes' | 'financeiro' | 'quitados' | 'imprimir' | 'admin';
 
@@ -6,7 +6,8 @@ interface MobileBottomNavProps {
   aba: AbaAtivaMobile;
   menuOpen: boolean;
   pendentesCount: number;
-  onSelectAba: (aba: 'agenda' | 'clientes' | 'quitados') => void;
+  canViewTotals?: boolean;
+  onSelectAba: (aba: 'agenda' | 'clientes' | 'financeiro' | 'quitados') => void;
   onOpenMenu: () => void;
 }
 
@@ -14,10 +15,15 @@ export function MobileBottomNav({
   aba,
   menuOpen,
   pendentesCount,
+  canViewTotals = true,
   onSelectAba,
   onOpenMenu,
 }: MobileBottomNavProps) {
-  const isMaisActive = menuOpen || aba === 'imprimir' || aba === 'admin' || aba === 'financeiro';
+  const isMaisActive =
+    menuOpen ||
+    aba === 'imprimir' ||
+    aba === 'admin' ||
+    (canViewTotals ? aba === 'quitados' : aba === 'financeiro');
 
   return (
     <nav
@@ -64,19 +70,35 @@ export function MobileBottomNav({
           <span>Clientes</span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => onSelectAba('quitados')}
-          aria-current={!menuOpen && aba === 'quitados' ? 'page' : undefined}
-          className="ui-transition flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-semibold active:scale-[0.97]"
-          style={{
-            backgroundColor: !menuOpen && aba === 'quitados' ? 'var(--p-surface)' : 'transparent',
-            color: !menuOpen && aba === 'quitados' ? 'var(--p-ink-strong)' : 'var(--p-muted)',
-          }}
-        >
-          <Archive className="h-5 w-5" aria-hidden="true" />
-          <span>Quitados</span>
-        </button>
+        {canViewTotals ? (
+          <button
+            type="button"
+            onClick={() => onSelectAba('financeiro')}
+            aria-current={!menuOpen && aba === 'financeiro' ? 'page' : undefined}
+            className="ui-transition flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-semibold active:scale-[0.97]"
+            style={{
+              backgroundColor: !menuOpen && aba === 'financeiro' ? 'var(--p-surface)' : 'transparent',
+              color: !menuOpen && aba === 'financeiro' ? 'var(--p-ink-strong)' : 'var(--p-muted)',
+            }}
+          >
+            <Wallet className="h-5 w-5" aria-hidden="true" />
+            <span>Financeiro</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onSelectAba('quitados')}
+            aria-current={!menuOpen && aba === 'quitados' ? 'page' : undefined}
+            className="ui-transition flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-semibold active:scale-[0.97]"
+            style={{
+              backgroundColor: !menuOpen && aba === 'quitados' ? 'var(--p-surface)' : 'transparent',
+              color: !menuOpen && aba === 'quitados' ? 'var(--p-ink-strong)' : 'var(--p-muted)',
+            }}
+          >
+            <Archive className="h-5 w-5" aria-hidden="true" />
+            <span>Quitados</span>
+          </button>
+        )}
 
         <button
           type="button"

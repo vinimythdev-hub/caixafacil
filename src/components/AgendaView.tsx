@@ -1,6 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowDownUp,
   CheckCircle2,
+  ChevronDown,
   MessageCircle,
   Phone,
   Plus,
@@ -8,12 +10,18 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
+import type { UserPermissions } from '../domain/api';
 import {
+  calcularEncargosAtraso,
+  getTodayISO,
   getTotalPagoDividaFixa,
   getValorOriginalDivida,
   interpolarMensagemDividaFixa,
   interpolarMensagemWhatsApp,
   isDividaFixa,
+  ordenarLinhasAgenda,
+  verificarComprovanteDuplicado,
+  type OrdenacaoAgenda,
 } from '../domain/finance';
 import {
   buildWhatsAppUrl,
@@ -23,11 +31,20 @@ import {
   formatPhoneBR,
   padDia,
 } from '../domain/format';
-import type { UserPermissions } from '../domain/api';
-import type { LinhaAgendaMes, ResumoMes } from '../domain/types';
+import type { Cliente, Emprestimo, FormaPagamento, LinhaAgendaMes, ResumoMes } from '../domain/types';
 import { StatusBadge } from './StatusBadge';
 
 export type FiltroStatusAgenda = 'todos' | 'atrasado' | 'vence_hoje' | 'a_vencer' | 'pago';
+
+const AGENDA_SORT_KEY = 'caixafacil_agenda_sort_v1';
+
+function loadSavedAgendaSort(): OrdenacaoAgenda {
+  try {
+    return sessionStorage.getItem(AGENDA_SORT_KEY) === 'urgencia' ? 'urgencia' : 'dia';
+  } catch {
+    return 'dia';
+  }
+}
 
 interface AgendaViewProps {
   linhasMes: LinhaAgendaMes[];
@@ -36,6 +53,8 @@ interface AgendaViewProps {
   compLabel: string;
   qtdAtivos: number;
   totalEmprestimosCount: number;
+  todosClientes?: Cliente[];
+  todosEmprestimos?: Emprestimo[];
   reservaCaixaLivre: number;
   whatsappTemplateLembrete: string;
   whatsappTemplateRecibo: string;
@@ -46,7 +65,14 @@ interface AgendaViewProps {
   isAdmin: boolean;
   onOpenNovoEmprestimo: () => void;
   onOpenDetalhes: (emprestimoId: string) => void;
-  onReceberJuro: (emprestimoId: string, competencia: string) => void;
+  onReceberJuro: (
+    emprestimoId: string,
+    competencia: string,
+    forma?: FormaPagamento,
+    valorPagoCents?: number,
+    dataPagamento?: string,
+    codigoComprovante?: string,
+  ) => void;
   onCarregarExemplo: () => void;
 }
 
@@ -86,6 +112,8 @@ export function AgendaView({
   compLabel,
   qtdAtivos,
   totalEmprestimosCount,
+  todosClientes = [],
+  todosEmprestimos = [],
   reservaCaixaLivre,
   whatsappTemplateLembrete,
   whatsappTemplateRecibo,
@@ -100,12 +128,57 @@ export function AgendaView({
   onCarregarExemplo,
 }: AgendaViewProps) {
   const [filtroStatus, setFiltroStatus] = useState<FiltroStatusAgenda>('todos');
+  const [ordenacao, setOrdenacao] = useState<OrdenacaoAgenda>(loadSavedAgendaSort);
+
+  const [quickLinha, setQuickLinha] = useState<LinhaAgendaMes | null>(null);
+  const [quickForma, setQuickForma] = useState<FormaPagamento>('Pix');
+  const [quickComEncargos, setQuickComEncargos] = useState(false);
+  const [quickCodigoPix, setQuickCodigoPix] = useState('');
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(AGENDA_SORT_KEY, ordenacao);
+    } catch {
+      // ignore storage errors
+    }
+  }, [ordenacao]);
+
+  useEffect(() => {
+    if (!quickLinha) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setQuickLinha(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [quickLinha]);
+
+  const abrirOpcoesRecebimento = (linha: LinhaAgendaMes) => {
+    const enc = calcularEncargosAtraso(linha.emprestimo, competencia);
+    setQuickLinha(linha);
+    setQuickForma('Pix');
+    setQuickComEncargos(enc.totalEncargosCents > 0);
+    setQuickCodigoPix('');
+  };
+
+  const quickEncargos = quickLinha
+    ? calcularEncargosAtraso(quickLinha.emprestimo, competencia)
+    : null;
+  const quickDup =
+    quickLinha && quickCodigoPix.trim()
+      ? verificarComprovanteDuplicado(
+          { clientes: todosClientes, emprestimos: todosEmprestimos },
+          quickCodigoPix,
+        )
+      : null;
 
   const linhasFiltradas = useMemo(() => {
     const termo = busca.trim().toLowerCase();
     const termoDigitos = busca.replace(/\D/g, '');
 
-    return linhasMes.filter((l) => {
+    const filtradas = linhasMes.filter((l) => {
       if (filtroStatus !== 'todos' && l.statusMes !== filtroStatus) {
         return false;
       }
@@ -115,7 +188,9 @@ export function AgendaView({
       const bateTel = termoDigitos.length >= 2 && l.cliente.telefone.includes(termoDigitos);
       return bateNome || bateRef || bateTel;
     });
-  }, [linhasMes, busca, filtroStatus]);
+
+    return ordenarLinhasAgenda(filtradas, ordenacao);
+  }, [linhasMes, busca, filtroStatus, ordenacao]);
 
   const totalFiltradoCapital = useMemo(
     () => linhasFiltradas.reduce((acc, l) => acc + l.emprestimo.valorEmprestado, 0),
@@ -228,7 +303,7 @@ export function AgendaView({
         </section>
       ) : (
         <>
-          {/* Barra de busca e filtros */}
+          {/* Barra de busca, filtros e ordenação */}
           <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
             <div
               className="no-scrollbar order-2 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 lg:order-1 lg:flex-wrap lg:overflow-visible lg:pb-0"
@@ -262,31 +337,49 @@ export function AgendaView({
               })}
             </div>
 
-            <div className="relative order-1 w-full lg:order-2 lg:max-w-xs">
-              <Search
-                className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2"
-                style={{ color: 'var(--p-muted)' }}
-              />
-              <input
-                type="search"
-                value={busca}
-                onChange={(e) => onChangeBusca(e.target.value)}
-                placeholder="Buscar nome, apelido ou telefone..."
-                aria-label="Buscar na agenda do mês"
-                className="min-h-11 w-full rounded-lg border bg-white py-2 pr-9 pl-9 text-base sm:text-sm"
-                style={{ borderColor: 'var(--p-border-strong)' }}
-              />
-              {busca && (
-                <button
-                  type="button"
-                  onClick={() => onChangeBusca('')}
-                  aria-label="Limpar busca"
-                  className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md hover:bg-[#ebf0ee]"
+            <div className="order-1 flex w-full flex-col gap-2 sm:flex-row sm:items-center lg:order-2 lg:w-auto">
+              <div className="relative flex-1 lg:w-64">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2"
                   style={{ color: 'var(--p-muted)' }}
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
+                />
+                <input
+                  type="search"
+                  value={busca}
+                  onChange={(e) => onChangeBusca(e.target.value)}
+                  placeholder="Buscar nome, apelido ou telefone..."
+                  aria-label="Buscar na agenda do mês"
+                  className="min-h-11 w-full rounded-lg border bg-white py-2 pr-9 pl-9 text-base sm:text-sm"
+                  style={{ borderColor: 'var(--p-border-strong)' }}
+                />
+                {busca && (
+                  <button
+                    type="button"
+                    onClick={() => onChangeBusca('')}
+                    aria-label="Limpar busca"
+                    className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md hover:bg-[#ebf0ee]"
+                    style={{ color: 'var(--p-muted)' }}
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setOrdenacao((o) => (o === 'dia' ? 'urgencia' : 'dia'))}
+                aria-pressed={ordenacao === 'urgencia'}
+                title="Alternar ordenação da agenda entre Dia do mês e Urgência"
+                className="ui-transition inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold hover:bg-[#ebf0ee]"
+                style={{
+                  borderColor: ordenacao === 'urgencia' ? 'var(--p-action)' : 'var(--p-border-strong)',
+                  backgroundColor: ordenacao === 'urgencia' ? 'var(--p-surface)' : '#ffffff',
+                  color: 'var(--p-ink-strong)',
+                }}
+              >
+                <ArrowDownUp className="h-3.5 w-3.5" style={{ color: 'var(--p-action)' }} />
+                <span>{ordenacao === 'urgencia' ? 'Urgentes primeiro' : 'Por dia (01–31)'}</span>
+              </button>
             </div>
           </div>
 
@@ -351,6 +444,8 @@ export function AgendaView({
                         const fixa = isDividaFixa(emprestimo);
                         const valorOriginal = fixa ? getValorOriginalDivida(emprestimo) : emprestimo.valorEmprestado;
                         const totalPago = fixa ? getTotalPagoDividaFixa(emprestimo) : 0;
+                        const enc = !fixa ? calcularEncargosAtraso(emprestimo, competencia) : null;
+                        const temEncargosAtraso = Boolean(enc && enc.totalEncargosCents > 0);
                         const waUrl = buildLinhaWhatsAppUrl(
                           linha,
                           whatsappTemplateLembrete,
@@ -498,15 +593,35 @@ export function AgendaView({
                                   effectivePermissions.receiveInterest &&
                                   statusMes !== 'pago' &&
                                   emprestimo.status === 'ativo' && (
-                                    <button
-                                      type="button"
-                                      onClick={() => onReceberJuro(emprestimo.id, competencia)}
-                                      className="ui-transition inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold"
-                                      style={{ backgroundColor: 'var(--p-action)', color: 'var(--p-action-ink)' }}
-                                    >
-                                      <CheckCircle2 className="h-3.5 w-3.5" />
-                                      Receber Juro
-                                    </button>
+                                    <div className="inline-flex items-stretch overflow-hidden rounded-lg">
+                                      <button
+                                        type="button"
+                                        onClick={() => onReceberJuro(emprestimo.id, competencia)}
+                                        className="ui-transition inline-flex min-h-10 items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
+                                        style={{ backgroundColor: 'var(--p-action)', color: 'var(--p-action-ink)' }}
+                                      >
+                                        <CheckCircle2 className="h-3.5 w-3.5" />
+                                        Receber Juro
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => abrirOpcoesRecebimento(linha)}
+                                        aria-label={`Opções de recebimento para ${cliente.nome}`}
+                                        title={
+                                          temEncargosAtraso
+                                            ? 'Escolher forma de pagamento, ID PIX ou incluir multa/encargos'
+                                            : 'Escolher forma de pagamento ou ID PIX'
+                                        }
+                                        className="ui-transition inline-flex min-h-10 items-center justify-center border-l px-2 text-xs font-semibold"
+                                        style={{
+                                          backgroundColor: temEncargosAtraso ? 'var(--p-warn-bg)' : 'var(--p-action-hover)',
+                                          borderColor: temEncargosAtraso ? 'var(--p-warn-border)' : 'rgba(255,255,255,0.2)',
+                                          color: temEncargosAtraso ? 'var(--p-warn-ink)' : 'var(--p-action-ink)',
+                                        }}
+                                      >
+                                        <ChevronDown className="h-3.5 w-3.5" />
+                                      </button>
+                                    </div>
                                   )
                                 )}
                                 <button
@@ -548,6 +663,8 @@ export function AgendaView({
                   const { emprestimo, cliente, statusMes, diasAtraso } = linha;
                   const fixa = isDividaFixa(emprestimo);
                   const valorOriginal = fixa ? getValorOriginalDivida(emprestimo) : emprestimo.valorEmprestado;
+                  const enc = !fixa ? calcularEncargosAtraso(emprestimo, competencia) : null;
+                  const temEncargosAtraso = Boolean(enc && enc.totalEncargosCents > 0);
                   const waUrl = buildLinhaWhatsAppUrl(
                     linha,
                     whatsappTemplateLembrete,
@@ -661,15 +778,30 @@ export function AgendaView({
                           effectivePermissions.receiveInterest &&
                           statusMes !== 'pago' &&
                           emprestimo.status === 'ativo' && (
-                            <button
-                              type="button"
-                              onClick={() => onReceberJuro(emprestimo.id, competencia)}
-                              className="ui-transition inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold"
-                              style={{ backgroundColor: 'var(--p-action)', color: 'var(--p-action-ink)' }}
-                            >
-                              <CheckCircle2 className="h-4 w-4" />
-                              Receber
-                            </button>
+                            <div className="inline-flex flex-1 items-stretch overflow-hidden rounded-lg">
+                              <button
+                                type="button"
+                                onClick={() => onReceberJuro(emprestimo.id, competencia)}
+                                className="ui-transition inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold"
+                                style={{ backgroundColor: 'var(--p-action)', color: 'var(--p-action-ink)' }}
+                              >
+                                <CheckCircle2 className="h-4 w-4" />
+                                Receber
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => abrirOpcoesRecebimento(linha)}
+                                aria-label={`Opções de recebimento para ${cliente.nome}`}
+                                className="ui-transition inline-flex min-h-11 w-10 items-center justify-center border-l text-xs font-semibold"
+                                style={{
+                                  backgroundColor: temEncargosAtraso ? 'var(--p-warn-bg)' : 'var(--p-action-hover)',
+                                  borderColor: temEncargosAtraso ? 'var(--p-warn-border)' : 'rgba(255,255,255,0.2)',
+                                  color: temEncargosAtraso ? 'var(--p-warn-ink)' : 'var(--p-action-ink)',
+                                }}
+                              >
+                                <ChevronDown className="h-4 w-4" />
+                              </button>
+                            </div>
                           )
                         )}
                         <button
@@ -688,6 +820,151 @@ export function AgendaView({
             </>
           )}
         </>
+      )}
+
+      {/* Modal leve de opções rápidas de recebimento */}
+      {quickLinha && (
+        <div
+          className="no-print fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="titulo-quick-receive"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setQuickLinha(null);
+          }}
+        >
+          <div
+            className="w-full max-w-md space-y-4 rounded-t-2xl border bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-2xl sm:pb-5"
+            style={{ borderColor: 'var(--p-border-strong)' }}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 id="titulo-quick-receive" className="text-base font-bold" style={{ color: 'var(--p-ink-strong)' }}>
+                  Receber Juro — {quickLinha.cliente.nome}
+                </h2>
+                <p className="tabular-nums text-xs" style={{ color: 'var(--p-muted)' }}>
+                  {compLabel} • Juro base: {formatBRL(quickLinha.emprestimo.juroMensalValor, ocultarValoresEfetivo)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuickLinha(null)}
+                aria-label="Fechar opções de recebimento"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg border hover:bg-[#f7f9f8]"
+                style={{ borderColor: 'var(--p-border)', color: 'var(--p-ink-strong)' }}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {quickEncargos && quickEncargos.totalEncargosCents > 0 && (
+              <label
+                className="flex cursor-pointer items-start gap-2.5 rounded-xl border p-3"
+                style={{ backgroundColor: 'var(--p-warn-bg)', borderColor: 'var(--p-warn-border)' }}
+              >
+                <input
+                  type="checkbox"
+                  checked={quickComEncargos}
+                  onChange={(e) => setQuickComEncargos(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-[#06525c]"
+                />
+                <span className="tabular-nums text-xs" style={{ color: 'var(--p-warn-ink)' }}>
+                  <strong>Incluir encargos de {quickEncargos.diasAtraso}d de atraso</strong> (+
+                  {formatBRL(quickEncargos.totalEncargosCents)}) → Total:{' '}
+                  <strong>{formatBRL(quickEncargos.totalSugeridoCents)}</strong>
+                </span>
+              </label>
+            )}
+
+            <div>
+              <span className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--p-muted)' }}>
+                Forma de recebimento
+              </span>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {(['Pix', 'Dinheiro', 'Transferência', 'Outro'] as FormaPagamento[]).map((fp) => {
+                  const active = quickForma === fp;
+                  return (
+                    <button
+                      key={fp}
+                      type="button"
+                      onClick={() => setQuickForma(fp)}
+                      className="min-h-11 rounded-lg border px-2 py-1.5 text-xs font-semibold"
+                      style={{
+                        borderColor: active ? 'var(--p-action)' : 'var(--p-border-strong)',
+                        backgroundColor: active ? 'var(--p-action)' : '#ffffff',
+                        color: active ? 'var(--p-action-ink)' : 'var(--p-ink-strong)',
+                      }}
+                    >
+                      {fp}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="quick-pix-id" className="mb-1 block text-xs font-medium" style={{ color: 'var(--p-muted)' }}>
+                ID do comprovante PIX (opcional)
+              </label>
+              <input
+                id="quick-pix-id"
+                type="text"
+                value={quickCodigoPix}
+                onChange={(e) => setQuickCodigoPix(e.target.value)}
+                placeholder="Ex: E123456782026..."
+                className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base sm:text-sm"
+                style={{ borderColor: quickDup ? 'var(--p-danger-ink)' : 'var(--p-border-strong)' }}
+              />
+              {quickDup && (
+                <p
+                  className="mt-1.5 rounded-lg border px-3 py-2 text-xs font-medium"
+                  style={{
+                    backgroundColor: 'var(--p-danger-bg)',
+                    borderColor: 'var(--p-danger-border)',
+                    color: 'var(--p-danger-ink)',
+                  }}
+                >
+                  Atenção: código {quickDup.codigoNormalizado} já usado em {formatDateBR(quickDup.data)} (
+                  {quickDup.clienteNome}).
+                </p>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setQuickLinha(null)}
+                className="min-h-11 rounded-lg border bg-white px-4 py-2 text-xs font-semibold"
+                style={{ borderColor: 'var(--p-border-strong)', color: 'var(--p-ink-strong)' }}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const valorFinal =
+                    quickComEncargos && quickEncargos && quickEncargos.totalEncargosCents > 0
+                      ? quickEncargos.totalSugeridoCents
+                      : quickLinha.emprestimo.juroMensalValor;
+                  onReceberJuro(
+                    quickLinha.emprestimo.id,
+                    competencia,
+                    quickForma,
+                    valorFinal,
+                    getTodayISO(),
+                    quickCodigoPix.trim() || undefined,
+                  );
+                  setQuickLinha(null);
+                }}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold"
+                style={{ backgroundColor: 'var(--p-action)', color: 'var(--p-action-ink)' }}
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                Confirmar Recebimento
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

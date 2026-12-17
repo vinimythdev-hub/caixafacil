@@ -15,6 +15,7 @@ import {
   ReceiptText,
   RotateCcw,
   User,
+  X,
 } from 'lucide-react';
 import { AgendaView } from './components/AgendaView';
 import type { AdminSectionId } from './domain/adminHelpers';
@@ -63,10 +64,33 @@ const ReciboPagamentoModal = lazy(() =>
 function ViewChunkFallback() {
   return (
     <div
-      className="rounded-xl border bg-white p-8 text-center text-sm font-medium"
-      style={{ borderColor: 'var(--p-border)', color: 'var(--p-muted)' }}
+      role="status"
+      aria-label="Carregando seção"
+      className="space-y-4 rounded-xl border bg-white p-5"
+      style={{ borderColor: 'var(--p-border)' }}
     >
-      Carregando módulo...
+      <div className="flex items-center justify-between gap-3">
+        <div className="h-6 w-48 rounded-lg motion-safe:animate-pulse" style={{ backgroundColor: 'var(--p-surface)' }} />
+        <div className="h-9 w-28 rounded-lg motion-safe:animate-pulse" style={{ backgroundColor: 'var(--p-surface)' }} />
+      </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((idx) => (
+          <div
+            key={idx}
+            className="h-20 rounded-xl motion-safe:animate-pulse"
+            style={{ backgroundColor: 'var(--p-surface)' }}
+          />
+        ))}
+      </div>
+      <div className="space-y-2.5 pt-1">
+        {[0, 1, 2].map((idx) => (
+          <div
+            key={idx}
+            className="h-14 rounded-xl motion-safe:animate-pulse"
+            style={{ backgroundColor: 'var(--p-bg)' }}
+          />
+        ))}
+      </div>
     </div>
   );
 }
@@ -230,6 +254,7 @@ export function App() {
   const [editingLedger, setEditingLedger] = useState<LedgerItem | null>(null);
   const [ledgerUsers, setLedgerUsers] = useState<AdminUserItem[]>([]);
   const [ledgersRefreshTick, setLedgersRefreshTick] = useState(0);
+  const [switchingLedger, setSwitchingLedger] = useState(false);
 
   const [aba, setAba] = useState<AbaAtiva>('agenda');
   const [adminSection, setAdminSection] = useState<AdminSectionId>('cadernetas');
@@ -1597,8 +1622,10 @@ export function App() {
   };
 
   const handleSelectLedger = async (ledgerId: string, initialSearchTerm?: string) => {
+    if (switchingLedger) return;
     setDetalheEmprestimoId(null);
     setNovoDrawerOpen(false);
+    setSwitchingLedger(true);
     try {
       await carregarEstadoNuvem(ledgerId);
       setBusca(initialSearchTerm ?? '');
@@ -1609,6 +1636,8 @@ export function App() {
       setToast({
         mensagem: err instanceof Error ? err.message : 'Não foi possível abrir a caderneta selecionada.',
       });
+    } finally {
+      setSwitchingLedger(false);
     }
   };
 
@@ -1928,6 +1957,7 @@ export function App() {
               activeLedgerId={activeLedgerId}
               isOverviewActive={aba === 'admin' && adminSection === 'cadernetas'}
               isAdmin={isAdmin}
+              switching={switchingLedger}
               onSelectLedger={(lid) => void handleSelectLedger(lid)}
               onSelectOverview={() => openAdminSection('cadernetas')}
               onNewLedger={isAdmin ? () => void handleOpenLedgerForm('create', null) : undefined}
@@ -1939,7 +1969,7 @@ export function App() {
 
       <main id="conteudo-principal" className="mx-auto max-w-6xl px-3.5 py-4 pb-36 sm:px-6 md:py-6 md:pb-8">
         {/* Botão Voltar no celular para subtelas do menu Mais */}
-        {(aba === 'imprimir' || aba === 'admin' || aba === 'financeiro') && (
+        {(aba === 'imprimir' || aba === 'admin' || aba === 'financeiro' || aba === 'quitados') && (
           <div className="no-print mb-3 md:hidden">
             <button
               type="button"
@@ -1962,6 +1992,7 @@ export function App() {
               activeLedgerId={activeLedgerId}
               isOverviewActive={aba === 'admin' && adminSection === 'cadernetas'}
               isAdmin={isAdmin}
+              switching={switchingLedger}
               onSelectLedger={(lid) => void handleSelectLedger(lid)}
               onSelectOverview={() => openAdminSection('cadernetas')}
               onNewLedger={isAdmin ? () => void handleOpenLedgerForm('create', null) : undefined}
@@ -2124,6 +2155,8 @@ export function App() {
             compLabel={compLabel}
             qtdAtivos={qtdAtivos}
             totalEmprestimosCount={data.emprestimos.length}
+            todosClientes={data.clientes}
+            todosEmprestimos={data.emprestimos}
             reservaCaixaLivre={data.reservaCaixaLivre}
             whatsappTemplateLembrete={data.whatsappTemplateLembrete}
             whatsappTemplateRecibo={data.whatsappTemplateRecibo}
@@ -2137,7 +2170,7 @@ export function App() {
               setNovoDrawerOpen(true);
             }}
             onOpenDetalhes={(emprestimoId) => setDetalheEmprestimoId(emprestimoId)}
-            onReceberJuro={(emprestimoId, comp) => handleReceberJuro(emprestimoId, comp)}
+            onReceberJuro={handleReceberJuro}
             onCarregarExemplo={() => void handleCarregarExemplo()}
           />
         )}
@@ -2452,8 +2485,8 @@ export function App() {
         )}
       </Suspense>
 
-      {/* Botão flutuante "+ Novo Empréstimo" confortável no polegar no celular */}
-      {effectivePermissions.createLoan && ((aba === 'agenda' && data.emprestimos.length > 0) || aba === 'clientes') && (
+      {/* Botão flutuante "+ Novo Empréstimo" confortável no polegar no celular (recolhe enquanto Toast está ativo para evitar toque acidental) */}
+      {!toast && effectivePermissions.createLoan && ((aba === 'agenda' && data.emprestimos.length > 0) || aba === 'clientes') && (
         <button
           type="button"
           onClick={() => {
@@ -2473,6 +2506,7 @@ export function App() {
         aba={aba}
         menuOpen={mobileMenuOpen}
         pendentesCount={resumoMes.quantidadeAtrasados + resumoMes.quantidadeVenceHoje}
+        canViewTotals={effectivePermissions.viewTotals}
         onSelectAba={(nextAba) => {
           setMobileMenuOpen(false);
           setAba(nextAba);
@@ -2494,6 +2528,7 @@ export function App() {
         loggingOut={loggingOut}
         onClose={() => setMobileMenuOpen(false)}
         onOpenFinanceiro={() => setAba('financeiro')}
+        onOpenQuitados={() => setAba('quitados')}
         onOpenPrint={() => setAba('imprimir')}
         onOpenAdminSection={openAdminSection}
         onOpenConta={() => setContaDrawerOpen(true)}
@@ -2576,6 +2611,14 @@ export function App() {
                 Desfazer
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              aria-label="Fechar aviso"
+              className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg bg-white/10 hover:bg-white/20"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
           </div>
         </div>
       )}

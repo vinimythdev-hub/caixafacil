@@ -84,7 +84,7 @@ export function ClientesView({
             onChange={(e) => setBusca(e.target.value)}
             placeholder="Buscar nome, apelido ou telefone..."
             aria-label="Buscar cliente"
-            className="min-h-11 w-full rounded-lg border bg-white py-2 pr-3 pl-9 text-sm"
+            className="min-h-11 w-full rounded-lg border bg-white py-2 pr-3 pl-9 text-base sm:text-sm"
             style={{ borderColor: 'var(--p-border-strong)' }}
           />
         </div>

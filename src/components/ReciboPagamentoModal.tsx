@@ -19,6 +19,7 @@ import {
   shareOrDownloadReceiptImage,
   type ReceiptData,
 } from '../domain/receipt';
+import { useDrawerClose } from '../hooks/useDrawerClose';
 
 interface ReciboPagamentoModalProps {
   open: boolean;
@@ -48,6 +49,7 @@ export function ReciboPagamentoModal({
   const [copiedText, setCopiedText] = useState(false);
   const [copiedImage, setCopiedImage] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const handleBackdropClick = useDrawerClose(open, onClose);
 
   const canShareFiles = useMemo(() => {
     if (typeof navigator === 'undefined') return false;
@@ -145,9 +147,7 @@ export function ReciboPagamentoModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="titulo-modal-recibo"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      onClick={handleBackdropClick}
     >
       <div
         className="flex max-h-[94dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border bg-white shadow-xl sm:rounded-2xl"

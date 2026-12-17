@@ -109,7 +109,7 @@ export function RenegociacaoSection({
                 inputMode="decimal"
                 value={renegValorInput}
                 onChange={(e) => setRenegValorInput(e.target.value)}
-                className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm font-semibold"
+                className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base font-semibold sm:text-sm"
                 style={{ borderColor: 'var(--p-border-strong)' }}
               />
             </div>
@@ -126,7 +126,7 @@ export function RenegociacaoSection({
                   value={renegJuroInput}
                   onChange={(e) => setRenegJuroInput(e.target.value)}
                   placeholder="Ex: 500,00"
-                  className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm font-semibold"
+                  className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base font-semibold sm:text-sm"
                   style={{ borderColor: 'var(--p-border-strong)' }}
                 />
               </div>
@@ -140,7 +140,7 @@ export function RenegociacaoSection({
                   type="date"
                   value={renegPrazo}
                   onChange={(e) => setRenegPrazo(e.target.value)}
-                  className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm"
+                  className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base sm:text-sm"
                   style={{ borderColor: 'var(--p-border-strong)' }}
                 />
               </div>
@@ -155,7 +155,7 @@ export function RenegociacaoSection({
                   id="reneg-dia"
                   value={renegDia}
                   onChange={(e) => setRenegDia(e.target.value)}
-                  className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm"
+                  className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base sm:text-sm"
                   style={{ borderColor: 'var(--p-border-strong)' }}
                 >
                   {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
@@ -176,7 +176,7 @@ export function RenegociacaoSection({
                 type="date"
                 value={renegData}
                 onChange={(e) => setRenegData(e.target.value)}
-                className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm"
+                className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base sm:text-sm"
                 style={{ borderColor: 'var(--p-border-strong)' }}
               />
             </div>
@@ -192,7 +192,7 @@ export function RenegociacaoSection({
               value={renegObs}
               onChange={(e) => setRenegObs(e.target.value)}
               placeholder="Ex: Parcelamento acordado sem novos juros"
-              className="min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm"
+              className="min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base sm:text-sm"
               style={{ borderColor: 'var(--p-border-strong)' }}
             />
           </div>

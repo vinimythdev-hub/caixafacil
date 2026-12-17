@@ -17,6 +17,7 @@ import {
   getValorQuitadoExibicao,
   montarAgendaMes,
   montarFluxoCaixa,
+  ordenarLinhasAgenda,
   quitarEmprestimo,
   registrarPagamentoDividaFixa,
   registrarPagamentoJuro,
@@ -129,6 +130,21 @@ describe('Ciclo mensal, recebimento de juro e alterações de capital', () => {
     // Estorno volta ao estado pendente
     const estornado = estornarPagamentoJuro(pagaLuciana, '2026-03');
     expect(estornado.pagamentosJuros).toHaveLength(0);
+
+    // Ordenação por urgência prioriza Atrasados (maior atraso antes) -> Vence hoje -> A vencer -> Pagos
+    const urgencia = ordenarLinhasAgenda(agenda, 'urgencia');
+    expect(urgencia.map((l) => `${l.cliente.nome}:${l.statusMes}`)).toEqual([
+      'Denilso:atrasado',
+      'Tatiane:vence_hoje',
+      'Tiago:a_vencer',
+      'Luciana:pago',
+    ]);
+    expect(ordenarLinhasAgenda(urgencia, 'dia').map((l) => l.cliente.nome)).toEqual([
+      'Luciana',
+      'Denilso',
+      'Tatiane',
+      'Tiago',
+    ]);
   });
 
   it('mantém o capital ativo no mês seguinte após pagamento do juro', () => {

@@ -190,7 +190,7 @@ export function CapitalMovementsSection({
                     value={valorMovInput}
                     onChange={(e) => setValorMovInput(e.target.value)}
                     placeholder="Ex: 1.000,00"
-                    className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm font-semibold"
+                    className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base font-semibold sm:text-sm"
                     style={{ borderColor: 'var(--p-border-strong)' }}
                   />
                 </div>
@@ -206,7 +206,7 @@ export function CapitalMovementsSection({
                       value={novoJuroMovInput}
                       onChange={(e) => setNovoJuroMovInput(e.target.value)}
                       placeholder={`Sugestão: ${formatBRLPlain(juroSugeridoPreview)}`}
-                      className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm"
+                      className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base sm:text-sm"
                       style={{ borderColor: 'var(--p-border-strong)' }}
                     />
                   </div>
@@ -248,7 +248,7 @@ export function CapitalMovementsSection({
                 type="date"
                 value={dataMovInput}
                 onChange={(e) => setDataMovInput(e.target.value)}
-                className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm"
+                className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base sm:text-sm"
                 style={{ borderColor: 'var(--p-border-strong)' }}
               />
             </div>
@@ -262,7 +262,7 @@ export function CapitalMovementsSection({
                 value={obsMovInput}
                 onChange={(e) => setObsMovInput(e.target.value)}
                 placeholder="Opcional"
-                className="min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm"
+                className="min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base sm:text-sm"
                 style={{ borderColor: 'var(--p-border-strong)' }}
               />
             </div>

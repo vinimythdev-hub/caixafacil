@@ -54,7 +54,7 @@ export function TransferContractSection({
             setTargetLedgerId(e.target.value);
             setConfirmTransfer(false);
           }}
-          className="min-h-11 flex-1 rounded-lg border bg-white px-3 py-2 text-sm"
+          className="min-h-11 flex-1 rounded-lg border bg-white px-3 py-2 text-base sm:text-sm"
           style={{ borderColor: 'var(--p-border-strong)' }}
         >
           <option value="">Escolha a caderneta de destino...</option>

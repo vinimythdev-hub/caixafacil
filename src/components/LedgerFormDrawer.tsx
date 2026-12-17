@@ -7,6 +7,7 @@ import {
   type AdminUserItem,
   type LedgerItem,
 } from '../domain/api';
+import { useDrawerClose } from '../hooks/useDrawerClose';
 
 interface LedgerFormDrawerProps {
   open: boolean;
@@ -35,6 +36,8 @@ export function LedgerFormDrawer({
   const [showDeleteBox, setShowDeleteBox] = useState(false);
   const [confirmDeleteText, setConfirmDeleteText] = useState('');
   const [erro, setErro] = useState('');
+
+  const handleBackdropClick = useDrawerClose(open, onClose);
 
   useEffect(() => {
     if (!open) return;
@@ -135,9 +138,7 @@ export function LedgerFormDrawer({
       role="dialog"
       aria-modal="true"
       aria-labelledby="titulo-ledger-form-drawer"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      onClick={handleBackdropClick}
     >
       <div
         className="flex h-[100dvh] max-h-[100dvh] w-full max-w-lg flex-col overflow-hidden border-l shadow-xl"

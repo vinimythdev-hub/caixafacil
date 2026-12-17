@@ -8,6 +8,7 @@ import {
   type StorageMode,
   type UserRole,
 } from '../domain/api';
+import { useDrawerClose } from '../hooks/useDrawerClose';
 
 interface ContaDrawerProps {
   open: boolean;
@@ -50,6 +51,8 @@ export function ContaDrawer({
   const [senhaErro, setSenhaErro] = useState('');
   const [novoPin, setNovoPin] = useState('');
   const [pinMsg, setPinMsg] = useState('');
+
+  const handleBackdropClick = useDrawerClose(open, onClose);
 
   useEffect(() => {
     if (!open) return;
@@ -97,6 +100,7 @@ export function ContaDrawer({
       role="dialog"
       aria-modal="true"
       aria-labelledby="titulo-conta"
+      onClick={handleBackdropClick}
     >
       <div
         className="flex h-[100dvh] max-h-[100dvh] w-full max-w-md flex-col overflow-hidden border-l shadow-xl"
@@ -174,7 +178,7 @@ export function ContaDrawer({
                 onChange={(e) => setNovoPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
                 placeholder="4 dígitos"
                 aria-label="Novo PIN de 4 dígitos"
-                className="tabular-nums min-h-11 w-28 rounded-lg border bg-white px-3 py-2 text-center text-sm tracking-widest"
+                className="tabular-nums min-h-11 w-28 rounded-lg border bg-white px-3 py-2 text-center text-base tracking-widest sm:text-sm"
                 style={{ borderColor: 'var(--p-border-strong)' }}
               />
               <button
@@ -227,7 +231,7 @@ export function ContaDrawer({
                 }}
                 placeholder="Senha atual"
                 aria-label="Senha atual"
-                className="min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm"
+                className="min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base sm:text-sm"
                 style={{ borderColor: 'var(--p-border-strong)' }}
               />
               <input
@@ -240,7 +244,7 @@ export function ContaDrawer({
                 }}
                 placeholder="Nova senha (mín. 6 caracteres)"
                 aria-label="Nova senha"
-                className="min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm"
+                className="min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base sm:text-sm"
                 style={{ borderColor: 'var(--p-border-strong)' }}
               />
             </div>

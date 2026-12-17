@@ -1,6 +1,7 @@
 import { ArrowUpRight, Shield, X } from 'lucide-react';
 import type { StorageMode } from '../domain/api';
 import type { CaixaFacilData, FullBackupV2 } from '../domain/types';
+import { useDrawerClose } from '../hooks/useDrawerClose';
 import { AdminBackupSecuritySection } from './AdminBackupSecuritySection';
 import { AdminPixWhatsappSection } from './AdminPixWhatsappSection';
 
@@ -45,6 +46,8 @@ export function BackupConfigDrawer({
   onLoadSampleData,
   onClearAllData,
 }: BackupConfigDrawerProps) {
+  const handleBackdropClick = useDrawerClose(open, onClose);
+
   if (!open) return null;
 
   return (
@@ -53,6 +56,7 @@ export function BackupConfigDrawer({
       role="dialog"
       aria-modal="true"
       aria-labelledby="titulo-backup-config"
+      onClick={handleBackdropClick}
     >
       <div
         className="flex h-[100dvh] max-h-[100dvh] w-full max-w-lg flex-col overflow-hidden border-l shadow-xl"

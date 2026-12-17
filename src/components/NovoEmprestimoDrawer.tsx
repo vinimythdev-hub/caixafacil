@@ -8,6 +8,7 @@ import {
 } from '../domain/finance';
 import { formatBRL, formatBRLPlain, formatPhoneBR, parseBRLToCents, stripDigits } from '../domain/format';
 import type { Cliente, Emprestimo, ModalidadeContrato } from '../domain/types';
+import { useDrawerClose } from '../hooks/useDrawerClose';
 
 export interface NovoEmprestimoPayload {
   clienteExistenteId?: string;
@@ -59,6 +60,8 @@ export function NovoEmprestimoDrawer({
   const [multaInput, setMultaInput] = useState('');
   const [juroDiaInput, setJuroDiaInput] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const handleBackdropClick = useDrawerClose(open, onClose);
 
   useEffect(() => {
     if (!open) return;
@@ -210,6 +213,7 @@ export function NovoEmprestimoDrawer({
       role="dialog"
       aria-modal="true"
       aria-labelledby="titulo-novo-emprestimo"
+      onClick={handleBackdropClick}
     >
       <div
         className="flex h-[100dvh] max-h-[100dvh] w-full max-w-lg flex-col overflow-hidden border-l shadow-xl"
@@ -315,7 +319,7 @@ export function NovoEmprestimoDrawer({
                   id="select-cliente-existente"
                   value={clienteExistenteId ?? ''}
                   onChange={(e) => selectExistingClient(e.target.value)}
-                  className="min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm"
+                  className="min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base sm:text-sm"
                   style={{ borderColor: 'var(--p-border-strong)', color: 'var(--p-ink-strong)' }}
                 >
                   <option value="">Cadastrar cliente novo</option>
@@ -551,7 +555,7 @@ export function NovoEmprestimoDrawer({
                   type="date"
                   value={dataInicio}
                   onChange={(e) => setDataInicio(e.target.value)}
-                  className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm"
+                  className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base sm:text-sm"
                   style={{ borderColor: 'var(--p-border-strong)' }}
                 />
               </div>
@@ -565,7 +569,7 @@ export function NovoEmprestimoDrawer({
                   value={observacoes}
                   onChange={(e) => setObservacoes(e.target.value)}
                   placeholder="Ex: Combinado via Pix"
-                  className="min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm"
+                  className="min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base sm:text-sm"
                   style={{ borderColor: 'var(--p-border-strong)' }}
                 />
               </div>
@@ -594,7 +598,7 @@ export function NovoEmprestimoDrawer({
                       value={multaInput}
                       onChange={(e) => setMultaInput(e.target.value)}
                       placeholder="Ex: 50,00"
-                      className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm"
+                      className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base sm:text-sm"
                       style={{ borderColor: 'var(--p-border-strong)' }}
                     />
                   </div>
@@ -609,7 +613,7 @@ export function NovoEmprestimoDrawer({
                       value={juroDiaInput}
                       onChange={(e) => setJuroDiaInput(e.target.value)}
                       placeholder="Ex: 0,5"
-                      className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm"
+                      className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base sm:text-sm"
                       style={{ borderColor: 'var(--p-border-strong)' }}
                     />
                   </div>

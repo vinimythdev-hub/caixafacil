@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { LedgerItem, StorageMode } from '../domain/api';
 import type { ReceiptData } from '../domain/receipt';
+import { useDrawerClose } from '../hooks/useDrawerClose';
 import { ClientPortalShareCard } from './ClientPortalShareCard';
 import { CapitalMovementsSection } from './drawer/CapitalMovementsSection';
 import { PaymentHistorySection } from './drawer/PaymentHistorySection';
@@ -187,8 +188,15 @@ export function DetalhesEmprestimoDrawer({
   const [multaAtrasoInput, setMultaAtrasoInput] = useState('');
   const [juroDiaAtrasoInput, setJuroDiaAtrasoInput] = useState('');
   const [usarEncargosAtraso, setUsarEncargosAtraso] = useState(false);
+  const [activeTab, setActiveTab] = useState<'cobrar' | 'capital' | 'historico'>('cobrar');
 
+  const handleBackdropClick = useDrawerClose(open, onClose);
   const destinationLedgers = availableLedgers.filter((l) => !l.archived && l.id !== currentLedgerId);
+
+  useEffect(() => {
+    if (!open) return;
+    setActiveTab('cobrar');
+  }, [open, emprestimo?.id]);
 
   useEffect(() => {
     if (!open || !emprestimo || !cliente) return;
@@ -234,7 +242,7 @@ export function DetalhesEmprestimoDrawer({
         value={codigoComprovanteInput}
         onChange={(e) => setCodigoComprovanteInput(e.target.value)}
         placeholder="Ex: E123456782026..."
-        className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm"
+        className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base sm:text-sm"
         style={{ borderColor: comprovanteDuplicado ? 'var(--p-danger-ink)' : 'var(--p-border-strong)' }}
       />
       {comprovanteDuplicado && (
@@ -390,12 +398,15 @@ export function DetalhesEmprestimoDrawer({
       ? encargosAtraso.totalSugeridoCents
       : emprestimo.juroMensalValor;
 
+  const historicoCount = emprestimo.movimentosCapital.length + emprestimo.pagamentosJuros.length;
+
   return (
     <div
       className="fixed inset-0 z-50 flex justify-end bg-black/35"
       role="dialog"
       aria-modal="true"
       aria-labelledby="titulo-detalhes-emprestimo"
+      onClick={handleBackdropClick}
     >
       <div
         className="flex h-[100dvh] max-h-[100dvh] w-full max-w-xl flex-col overflow-hidden border-l shadow-xl"
@@ -456,8 +467,56 @@ export function DetalhesEmprestimoDrawer({
           </button>
         </div>
 
+        {/* Barra de 3 micro-abas internas */}
+        <div
+          role="tablist"
+          aria-label="Seções do contrato"
+          className="grid grid-cols-3 gap-1.5 border-b px-4 py-2"
+          style={{ backgroundColor: 'var(--p-bg)', borderColor: 'var(--p-border)' }}
+        >
+          {(
+            [
+              { id: 'cobrar', label: fixa ? 'Pagar / Quitar' : 'Cobrar / Pagar' },
+              { id: 'capital', label: 'Capital & Dados' },
+              { id: 'historico', label: 'Histórico & Portal', count: historicoCount },
+            ] as { id: 'cobrar' | 'capital' | 'historico'; label: string; count?: number }[]
+          ).map((t) => {
+            const ativo = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={ativo}
+                onClick={() => setActiveTab(t.id)}
+                className="ui-transition tabular-nums inline-flex min-h-10 items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-semibold"
+                style={{
+                  borderColor: ativo ? 'var(--p-action)' : 'var(--p-border)',
+                  backgroundColor: ativo ? 'var(--p-action)' : '#ffffff',
+                  color: ativo ? 'var(--p-action-ink)' : 'var(--p-ink-strong)',
+                }}
+              >
+                <span className="truncate">{t.label}</span>
+                {typeof t.count === 'number' && (
+                  <span
+                    className="rounded-full px-1.5 py-0.5 text-[10px]"
+                    style={{
+                      backgroundColor: ativo ? 'rgba(255,255,255,0.2)' : 'var(--p-surface)',
+                      color: ativo ? 'var(--p-action-ink)' : 'var(--p-muted)',
+                    }}
+                  >
+                    {t.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
         <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-          {(emprestimo.contratoOrigemId || emprestimo.contratoDestinoId) && (
+          {activeTab === 'cobrar' && (
+            <>
+              {(emprestimo.contratoOrigemId || emprestimo.contratoDestinoId) && (
             <div
               className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
               style={{ backgroundColor: 'var(--p-surface)', borderColor: 'var(--p-border-strong)', color: 'var(--p-ink-strong)' }}
@@ -648,7 +707,7 @@ export function DetalhesEmprestimoDrawer({
                         id="det-forma-fixa"
                         value={formaPgto}
                         onChange={(e) => setFormaPgto(e.target.value as FormaPagamento)}
-                        className="min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm"
+                        className="min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base sm:text-sm"
                         style={{ borderColor: 'var(--p-border-strong)' }}
                       >
                         <option value="Pix">Pix</option>
@@ -666,7 +725,7 @@ export function DetalhesEmprestimoDrawer({
                         type="date"
                         value={dataPgto}
                         onChange={(e) => setDataPgto(e.target.value)}
-                        className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm"
+                        className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base sm:text-sm"
                         style={{ borderColor: 'var(--p-border-strong)' }}
                       />
                     </div>
@@ -857,7 +916,7 @@ export function DetalhesEmprestimoDrawer({
                         id="det-forma-pgto"
                         value={formaPgto}
                         onChange={(e) => setFormaPgto(e.target.value as FormaPagamento)}
-                        className="min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm"
+                        className="min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base sm:text-sm"
                         style={{ borderColor: 'var(--p-border-strong)' }}
                       >
                         <option value="Pix">Pix</option>
@@ -875,7 +934,7 @@ export function DetalhesEmprestimoDrawer({
                         type="date"
                         value={dataPgto}
                         onChange={(e) => setDataPgto(e.target.value)}
-                        className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm"
+                        className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base sm:text-sm"
                         style={{ borderColor: 'var(--p-border-strong)' }}
                       />
                     </div>
@@ -918,9 +977,13 @@ export function DetalhesEmprestimoDrawer({
             )}
           </section>
           )}
+            </>
+          )}
 
-          {/* Ações sobre o Valor Emprestado (Capital) e Renegociação */}
-          {emprestimo.status === 'ativo' && canEditCapital && (
+          {activeTab === 'capital' && (
+            <>
+              {/* Ações sobre o Valor Emprestado (Capital) e Renegociação */}
+              {emprestimo.status === 'ativo' && canEditCapital && (
             <CapitalMovementsSection
               open={open}
               emprestimo={emprestimo}
@@ -934,19 +997,7 @@ export function DetalhesEmprestimoDrawer({
             />
           )}
 
-          {/* Portal do Cliente e Pagamento Pix */}
-          <ClientPortalShareCard
-            clienteId={cliente.id}
-            clienteNome={cliente.nome}
-            clienteTelefone={cliente.telefone}
-            ledgerId={currentLedgerId}
-            storageMode={storageMode}
-            pixEnabled={pixEnabled}
-            defaultRequireLast4={defaultRequireLast4}
-            canManagePortal={canManagePortal}
-          />
-
-          {/* Edição rápida dos dados do cliente e contrato */}
+              {/* Edição rápida dos dados do cliente e contrato */}
           {(canEditCapital || canDeleteRecords) && (
             <form onSubmit={handleSalvarCadastro} className="space-y-3 border-t pt-5" style={{ borderColor: 'var(--p-border)' }}>
             <div className="flex items-center justify-between">
@@ -993,7 +1044,7 @@ export function DetalhesEmprestimoDrawer({
                   inputMode="numeric"
                   value={telefone}
                   onChange={(e) => setTelefone(formatPhoneBR(e.target.value))}
-                  className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm"
+                  className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base sm:text-sm"
                   style={{ borderColor: 'var(--p-border-strong)' }}
                 />
               </div>
@@ -1007,7 +1058,7 @@ export function DetalhesEmprestimoDrawer({
                     type="date"
                     value={dataVencimentoCombinada}
                     onChange={(e) => setDataVencimentoCombinada(e.target.value)}
-                    className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-2.5 py-2 text-sm"
+                    className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-2.5 py-2 text-base sm:text-sm"
                     style={{ borderColor: 'var(--p-border-strong)' }}
                   />
                 </div>
@@ -1021,7 +1072,7 @@ export function DetalhesEmprestimoDrawer({
                       id="edit-dia"
                       value={diaVencimento}
                       onChange={(e) => setDiaVencimento(e.target.value)}
-                      className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-2 py-2 text-sm"
+                      className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-2 py-2 text-base sm:text-sm"
                       style={{ borderColor: 'var(--p-border-strong)' }}
                     >
                       {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
@@ -1041,7 +1092,7 @@ export function DetalhesEmprestimoDrawer({
                       inputMode="decimal"
                       value={juroInput}
                       onChange={(e) => setJuroInput(e.target.value)}
-                      className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-2 py-2 text-sm"
+                      className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-2 py-2 text-base sm:text-sm"
                       style={{ borderColor: 'var(--p-border-strong)' }}
                     />
                   </div>
@@ -1075,7 +1126,7 @@ export function DetalhesEmprestimoDrawer({
                   value={multaAtrasoInput}
                   onChange={(e) => setMultaAtrasoInput(e.target.value)}
                   placeholder="Ex: 50,00"
-                  className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm"
+                  className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base sm:text-sm"
                   style={{ borderColor: 'var(--p-border-strong)' }}
                 />
               </div>
@@ -1090,7 +1141,7 @@ export function DetalhesEmprestimoDrawer({
                   value={juroDiaAtrasoInput}
                   onChange={(e) => setJuroDiaAtrasoInput(e.target.value)}
                   placeholder="Ex: 0,5"
-                  className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm"
+                  className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base sm:text-sm"
                   style={{ borderColor: 'var(--p-border-strong)' }}
                 />
               </div>
@@ -1163,20 +1214,37 @@ export function DetalhesEmprestimoDrawer({
               onTransferContract={onTransferContract}
             />
           )}
+            </>
+          )}
 
-          {/* Histórico de movimentos e pagamentos */}
-          <PaymentHistorySection
-            emprestimo={emprestimo}
-            cliente={cliente}
-            fixa={fixa}
-            ledgerName={ledgerName}
-            ocultarValores={ocultarValores}
-            podeEstornarUltimoMov={podeEstornarUltimoMov}
-            ultimoMovimentoDivida={ultimoMovimentoDivida}
-            buildMovReceipt={buildMovReceipt}
-            onOpenReceipt={onOpenReceipt}
-            onEstornarMovimentoDividaFixa={onEstornarMovimentoDividaFixa}
-          />
+          {/* Portal do Cliente e Pagamento Pix + Histórico */}
+          {activeTab === 'historico' && (
+            <>
+              <ClientPortalShareCard
+                clienteId={cliente.id}
+                clienteNome={cliente.nome}
+                clienteTelefone={cliente.telefone}
+                ledgerId={currentLedgerId}
+                storageMode={storageMode}
+                pixEnabled={pixEnabled}
+                defaultRequireLast4={defaultRequireLast4}
+                canManagePortal={canManagePortal}
+              />
+
+              <PaymentHistorySection
+                emprestimo={emprestimo}
+                cliente={cliente}
+                fixa={fixa}
+                ledgerName={ledgerName}
+                ocultarValores={ocultarValores}
+                podeEstornarUltimoMov={podeEstornarUltimoMov}
+                ultimoMovimentoDivida={ultimoMovimentoDivida}
+                buildMovReceipt={buildMovReceipt}
+                onOpenReceipt={onOpenReceipt}
+                onEstornarMovimentoDividaFixa={onEstornarMovimentoDividaFixa}
+              />
+            </>
+          )}
         </div>
       </div>
     </div>

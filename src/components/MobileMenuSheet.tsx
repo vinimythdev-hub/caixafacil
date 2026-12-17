@@ -1,4 +1,5 @@
 import {
+  Archive,
   BookOpen,
   ChevronRight,
   Database,
@@ -16,6 +17,7 @@ import {
 import type { AdminSectionId } from '../domain/adminHelpers';
 import { ROLE_METADATA, type UserRole } from '../../shared/permissions.mjs';
 import type { StorageMode } from '../domain/api';
+import { useDrawerClose } from '../hooks/useDrawerClose';
 
 interface MobileMenuSheetProps {
   open: boolean;
@@ -31,6 +33,7 @@ interface MobileMenuSheetProps {
   loggingOut: boolean;
   onClose: () => void;
   onOpenFinanceiro: () => void;
+  onOpenQuitados: () => void;
   onOpenPrint: () => void;
   onOpenAdminSection?: (section: AdminSectionId) => void;
   onOpenConta: () => void;
@@ -53,6 +56,7 @@ export function MobileMenuSheet({
   loggingOut,
   onClose,
   onOpenFinanceiro,
+  onOpenQuitados,
   onOpenPrint,
   onOpenAdminSection,
   onOpenConta,
@@ -60,6 +64,7 @@ export function MobileMenuSheet({
   onLockPin,
   onLogout,
 }: MobileMenuSheetProps) {
+  const handleBackdropClick = useDrawerClose(open, onClose);
   if (!open) return null;
 
   const roleLabel = ROLE_METADATA[authRole ?? 'user']?.label ?? 'Operador';
@@ -70,9 +75,7 @@ export function MobileMenuSheet({
       role="dialog"
       aria-modal="true"
       aria-labelledby="titulo-mobile-menu"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      onClick={handleBackdropClick}
     >
       <div
         className="max-h-[85dvh] w-full overflow-y-auto rounded-t-2xl border-t bg-white px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl"
@@ -107,6 +110,34 @@ export function MobileMenuSheet({
         </div>
 
         <div className="space-y-2">
+          {canViewTotals && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenQuitados();
+              }}
+              className="ui-transition flex min-h-14 w-full items-center gap-3 rounded-xl border bg-white p-3 text-left hover:bg-[#f7f9f8] active:scale-[0.99]"
+              style={{ borderColor: 'var(--p-border-strong)' }}
+            >
+              <span
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg"
+                style={{ backgroundColor: 'var(--p-surface)', color: 'var(--p-action)' }}
+              >
+                <Archive className="h-5 w-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold" style={{ color: 'var(--p-ink-strong)' }}>
+                  Contratos Quitados
+                </span>
+                <span className="block text-xs" style={{ color: 'var(--p-muted)' }}>
+                  Histórico de acordos pagos e dívidas encerradas
+                </span>
+              </span>
+              <ChevronRight className="h-4 w-4 shrink-0" style={{ color: 'var(--p-muted)' }} />
+            </button>
+          )}
+
           {canViewTotals && (
             <button
               type="button"
