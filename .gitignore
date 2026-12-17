@@ -13,4 +13,5 @@ data/
 *.jpeg
 *.jpg
 *.md
+!README.md
 linkedin-kit/*.pdf
