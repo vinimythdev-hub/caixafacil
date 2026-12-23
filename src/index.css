@@ -106,6 +106,15 @@ textarea:focus-visible {
 
 /* Regras de impressão profissional A4 */
 @media print {
+  @page {
+    @bottom-right {
+      content: "Página " counter(page) " de " counter(pages);
+      font-family: var(--font-ui);
+      font-size: 8pt;
+      color: #333333;
+    }
+  }
+
   html,
   body {
     background: #ffffff !important;
@@ -118,6 +127,11 @@ textarea:focus-visible {
     display: none !important;
   }
 
+  .print-scale-outer {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
   .print-sheet-wrapper {
     margin: 0 !important;
     padding: 0 !important;
@@ -125,7 +139,9 @@ textarea:focus-visible {
     box-shadow: none !important;
     background: #ffffff !important;
     width: 100% !important;
+    min-width: 0 !important;
     max-width: none !important;
+    transform: none !important;
   }
 
   .print-table {
