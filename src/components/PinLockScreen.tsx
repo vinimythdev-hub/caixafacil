@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Lock, LogOut, ShieldCheck } from 'lucide-react';
 import { verifyPinOnServer } from '../domain/api';
 import { BrandLogo } from './BrandLogo';
@@ -11,20 +11,25 @@ interface PinLockScreenProps {
 
 export function PinLockScreen({ onUnlock, onSessionRevoked, onLogout }: PinLockScreenProps) {
   const [pin, setPin] = useState('');
+  const [focused, setFocused] = useState(true);
   const [erro, setErro] = useState('');
   const [loading, setLoading] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const submittingRef = useRef(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (pin.length !== 4) {
+  const submitPin = async (pinValue: string) => {
+    if (submittingRef.current) return;
+    if (pinValue.length !== 4) {
       setErro('Digite os 4 números do seu PIN.');
+      inputRef.current?.focus();
       return;
     }
 
+    submittingRef.current = true;
     setLoading(true);
     setErro('');
     try {
-      await verifyPinOnServer(pin);
+      await verifyPinOnServer(pinValue);
       await onUnlock();
     } catch (err) {
       const status = (err as Error & { status?: number })?.status;
@@ -34,8 +39,25 @@ export function PinLockScreen({ onUnlock, onSessionRevoked, onLogout }: PinLockS
         return;
       }
       setErro(err instanceof Error ? err.message : 'PIN incorreto.');
+      requestAnimationFrame(() => inputRef.current?.focus());
     } finally {
+      submittingRef.current = false;
       setLoading(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitPin(pin);
+  };
+
+  const handlePinChange = (raw: string) => {
+    if (loading) return;
+    const nextPin = raw.replace(/\D/g, '').slice(0, 4);
+    setErro('');
+    setPin(nextPin);
+    if (nextPin.length === 4) {
+      void submitPin(nextPin);
     }
   };
 
@@ -57,7 +79,7 @@ export function PinLockScreen({ onUnlock, onSessionRevoked, onLogout }: PinLockS
                 CaixaFácil Bloqueado
               </h1>
               <p className="text-xs" style={{ color: 'var(--p-muted)' }}>
-                Digite seu PIN de 4 dígitos para continuar
+                Digite seu PIN de 4 dígitos para entrar
               </p>
             </div>
           </div>
@@ -74,30 +96,63 @@ export function PinLockScreen({ onUnlock, onSessionRevoked, onLogout }: PinLockS
           <label htmlFor="unlock-pin" className="sr-only">
             PIN de 4 dígitos
           </label>
-          <input
-            id="unlock-pin"
-            type="password"
-            inputMode="numeric"
-            enterKeyHint="go"
-            autoComplete="one-time-code"
-            autoFocus
-            maxLength={4}
-            value={pin}
-            onChange={(e) => {
-              setErro('');
-              setPin(e.target.value.replace(/\D/g, '').slice(0, 4));
-            }}
-            placeholder="••••"
-            className="tabular-nums min-h-12 w-full rounded-xl border bg-[#f7f9f8] px-4 py-3 text-center text-2xl font-bold tracking-[0.5em]"
-            style={{
-              borderColor: erro ? 'var(--p-danger-border)' : 'var(--p-border-strong)',
-              color: 'var(--p-ink-strong)',
-            }}
-          />
+          <div
+            className="relative flex items-center justify-center gap-3"
+            onClick={() => inputRef.current?.focus()}
+          >
+            {[0, 1, 2, 3].map((slot) => {
+              const filled = slot < pin.length;
+              const isCurrent = focused && !loading && slot === Math.min(pin.length, 3);
+              return (
+                <div
+                  key={slot}
+                  aria-hidden="true"
+                  className="ui-transition flex h-13 w-12 items-center justify-center rounded-xl border"
+                  style={{
+                    backgroundColor: filled ? 'var(--p-surface)' : 'var(--p-bg)',
+                    borderColor: erro
+                      ? 'var(--p-danger-border)'
+                      : isCurrent
+                        ? 'var(--p-action)'
+                        : filled
+                          ? 'var(--p-border-strong)'
+                          : 'var(--p-border)',
+                    boxShadow: isCurrent ? '0 0 0 2px rgba(6, 82, 92, 0.14)' : 'none',
+                  }}
+                >
+                  <span
+                    className="ui-transition h-3 w-3 rounded-full"
+                    style={{
+                      backgroundColor: filled ? 'var(--p-action)' : 'transparent',
+                      border: filled ? 'none' : '1.5px solid var(--p-border-strong)',
+                      transform: filled ? 'scale(1)' : 'scale(0.85)',
+                    }}
+                  />
+                </div>
+              );
+            })}
+
+            <input
+              ref={inputRef}
+              id="unlock-pin"
+              type="password"
+              inputMode="numeric"
+              enterKeyHint="go"
+              autoComplete="one-time-code"
+              autoFocus
+              maxLength={4}
+              value={pin}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
+              onChange={(e) => handlePinChange(e.target.value)}
+              aria-label="PIN de 4 dígitos"
+              className="absolute inset-0 h-full w-full cursor-text opacity-0"
+            />
+          </div>
           {erro && (
             <p
               role="alert"
-              className="mt-2.5 rounded-lg border px-3 py-2 text-center text-xs font-medium"
+              className="mt-3 rounded-lg border px-3 py-2 text-center text-xs font-medium"
               style={{
                 backgroundColor: 'var(--p-danger-bg)',
                 borderColor: 'var(--p-danger-border)',

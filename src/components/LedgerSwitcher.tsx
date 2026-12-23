@@ -2,6 +2,25 @@ import { useEffect, useRef, useState } from 'react';
 import { BookOpen, Check, ChevronDown, LayoutGrid, Plus, Settings2 } from 'lucide-react';
 import type { LedgerItem } from '../domain/api';
 
+const LEDGER_ACCENT_PALETTE = [
+  '#06525c', // Teal principal (Operate)
+  '#0369a1', // Azul petróleo
+  '#b45309', // Âmbar escuro
+  '#15803d', // Verde folha
+  '#334155', // Ardósia
+] as const;
+
+function getLedgerAccentColor(ledgerId: string): string {
+  if (!ledgerId || ledgerId === 'ledger-principal') {
+    return LEDGER_ACCENT_PALETTE[0];
+  }
+  let hash = 0;
+  for (let i = 0; i < ledgerId.length; i += 1) {
+    hash = (hash * 31 + ledgerId.charCodeAt(i)) >>> 0;
+  }
+  return LEDGER_ACCENT_PALETTE[hash % LEDGER_ACCENT_PALETTE.length];
+}
+
 interface LedgerSwitcherProps {
   ledgers: LedgerItem[];
   activeLedgerId: string | null;
@@ -51,6 +70,8 @@ export function LedgerSwitcher({
   const activeLedger = ledgers.find((l) => l.id === activeLedgerId) ?? ledgers[0] ?? null;
   const activeLedgers = ledgers.filter((l) => !l.archived);
   const archivedLedgers = ledgers.filter((l) => l.archived);
+  const hasMultipleLedgers = ledgers.length > 1;
+  const activeAccent = activeLedger ? getLedgerAccentColor(activeLedger.id) : LEDGER_ACCENT_PALETTE[0];
 
   // Operador comum com apenas 1 caderneta vê identificação limpa sem dropdown desnecessário
   if (!isAdmin && ledgers.length <= 1) {
@@ -96,7 +117,16 @@ export function LedgerSwitcher({
           {isOverviewActive ? (
             <LayoutGrid className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--p-action)' }} />
           ) : (
-            <BookOpen className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--p-action)' }} />
+            <>
+              {hasMultipleLedgers && (
+                <span
+                  aria-hidden="true"
+                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: activeAccent }}
+                />
+              )}
+              <BookOpen className="h-3.5 w-3.5 shrink-0" style={{ color: hasMultipleLedgers ? activeAccent : 'var(--p-action)' }} />
+            </>
           )}
           <span className="truncate">{switching ? 'Carregando...' : label}</span>
           {!isOverviewActive && activeLedger?.archived && (
@@ -152,6 +182,7 @@ export function LedgerSwitcher({
             </div>
             {activeLedgers.map((l) => {
               const selected = !isOverviewActive && l.id === activeLedger?.id;
+              const accent = getLedgerAccentColor(l.id);
               return (
                 <button
                   key={l.id}
@@ -166,15 +197,24 @@ export function LedgerSwitcher({
                     backgroundColor: selected ? 'var(--p-surface)' : 'transparent',
                   }}
                 >
-                  <span className="min-w-0">
-                    <span className="block truncate text-xs font-semibold" style={{ color: 'var(--p-ink-strong)' }}>
-                      {l.name}
-                    </span>
-                    {(l.ownerDisplayName || l.ownerUsername) && (
-                      <span className="block truncate text-[11px]" style={{ color: 'var(--p-muted)' }}>
-                        Resp.: {l.ownerDisplayName || `@${l.ownerUsername}`}
-                      </span>
+                  <span className="flex min-w-0 items-center gap-2">
+                    {hasMultipleLedgers && (
+                      <span
+                        aria-hidden="true"
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: accent }}
+                      />
                     )}
+                    <span className="min-w-0">
+                      <span className="block truncate text-xs font-semibold" style={{ color: 'var(--p-ink-strong)' }}>
+                        {l.name}
+                      </span>
+                      {(l.ownerDisplayName || l.ownerUsername) && (
+                        <span className="block truncate text-[11px]" style={{ color: 'var(--p-muted)' }}>
+                          Resp.: {l.ownerDisplayName || `@${l.ownerUsername}`}
+                        </span>
+                      )}
+                    </span>
                   </span>
                   {selected && <Check className="h-4 w-4 shrink-0" style={{ color: 'var(--p-action)' }} />}
                 </button>

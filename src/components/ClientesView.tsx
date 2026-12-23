@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { MessageCircle, Phone, Plus, QrCode, Search, Copy, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDownUp, MessageCircle, Phone, Plus, QrCode, Search, Copy, X } from 'lucide-react';
 import type { StorageMode } from '../domain/api';
 import { avaliarPontualidadeCliente, interpolarMensagemDividaFixa, isDividaFixa } from '../domain/finance';
 import { buildWhatsAppUrl, formatBRL, formatDateBR, formatPhoneBR } from '../domain/format';
@@ -20,6 +20,9 @@ interface ClientesViewProps {
   onAbrirEmprestimo: (emprestimoId: string) => void;
 }
 
+type FiltroClientes = 'todos' | 'atrasado_agora' | 'pontual' | 'divida_fixa' | 'sem_telefone';
+type OrdenacaoClientes = 'nome' | 'capital';
+
 export function ClientesView({
   clientes,
   emprestimos,
@@ -34,20 +37,89 @@ export function ClientesView({
   onAbrirEmprestimo,
 }: ClientesViewProps) {
   const [busca, setBusca] = useState('');
+  const [filtro, setFiltro] = useState<FiltroClientes>('todos');
+  const [ordenacao, setOrdenacao] = useState<OrdenacaoClientes>('nome');
   const [copiadoId, setCopiadoId] = useState<string | null>(null);
   const [portalCliente, setPortalCliente] = useState<Cliente | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const active = document.activeElement as HTMLElement | null;
+      if (
+        active &&
+        (active.tagName === 'INPUT' ||
+          active.tagName === 'TEXTAREA' ||
+          active.tagName === 'SELECT' ||
+          active.isContentEditable)
+      ) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"]')) return;
+      e.preventDefault();
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const clientesEnriquecidos = useMemo(() => {
+    return clientes.map((cli) => {
+      const doCliente = emprestimos.filter((e) => e.clienteId === cli.id);
+      const ativos = doCliente.filter((e) => e.status === 'ativo');
+      const totalAtivo = ativos.reduce((acc, cur) => acc + cur.valorEmprestado, 0);
+      const temDividaFixaAtiva = ativos.some((e) => isDividaFixa(e));
+      const pont = avaliarPontualidadeCliente(cli.id, emprestimos);
+      return { cli, doCliente, ativos, totalAtivo, temDividaFixaAtiva, pont };
+    });
+  }, [clientes, emprestimos]);
+
+  const contagensFiltro = useMemo(() => {
+    let atrasados = 0;
+    let pontuais = 0;
+    let dividaFixa = 0;
+    let semTel = 0;
+    for (const item of clientesEnriquecidos) {
+      if (item.pont.nivel === 'atrasado_agora') atrasados += 1;
+      if (item.pont.nivel === 'pontual') pontuais += 1;
+      if (item.temDividaFixaAtiva) dividaFixa += 1;
+      if (!item.cli.telefone.trim()) semTel += 1;
+    }
+    return {
+      todos: clientesEnriquecidos.length,
+      atrasado_agora: atrasados,
+      pontual: pontuais,
+      divida_fixa: dividaFixa,
+      sem_telefone: semTel,
+    };
+  }, [clientesEnriquecidos]);
 
   const termo = busca.trim().toLowerCase();
-  const filtrados = clientes
-    .filter((c) => {
+  const termoDigitos = busca.replace(/\D/g, '');
+  const filtrados = useMemo(() => {
+    const base = clientesEnriquecidos.filter(({ cli, pont, temDividaFixaAtiva }) => {
+      if (filtro === 'atrasado_agora' && pont.nivel !== 'atrasado_agora') return false;
+      if (filtro === 'pontual' && pont.nivel !== 'pontual') return false;
+      if (filtro === 'divida_fixa' && !temDividaFixaAtiva) return false;
+      if (filtro === 'sem_telefone' && cli.telefone.trim() !== '') return false;
       if (!termo) return true;
       return (
-        c.nome.toLowerCase().includes(termo) ||
-        (c.referencia ?? '').toLowerCase().includes(termo) ||
-        c.telefone.includes(termo.replace(/\D/g, ''))
+        cli.nome.toLowerCase().includes(termo) ||
+        (cli.referencia ?? '').toLowerCase().includes(termo) ||
+        (termoDigitos.length >= 2 && cli.telefone.includes(termoDigitos))
       );
-    })
-    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    });
+
+    base.sort((a, b) => {
+      if (ordenacao === 'capital' && b.totalAtivo !== a.totalAtivo) {
+        return b.totalAtivo - a.totalAtivo;
+      }
+      return a.cli.nome.localeCompare(b.cli.nome, 'pt-BR');
+    });
+    return base;
+  }, [clientesEnriquecidos, filtro, termo, termoDigitos, ordenacao]);
 
   const handleCopy = async (id: string, tel: string) => {
     const formatted = formatPhoneBR(tel);
@@ -73,22 +145,96 @@ export function ClientesView({
           </p>
         </div>
 
-        <div className="relative w-full sm:max-w-xs">
-          <Search
-            className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2"
-            style={{ color: 'var(--p-muted)' }}
-          />
-          <input
-            type="search"
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-            placeholder="Buscar nome, apelido ou telefone..."
-            aria-label="Buscar cliente"
-            className="min-h-11 w-full rounded-lg border bg-white py-2 pr-3 pl-9 text-base sm:text-sm"
-            style={{ borderColor: 'var(--p-border-strong)' }}
-          />
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+          <div className="relative flex-1 sm:w-64">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2"
+              style={{ color: 'var(--p-muted)' }}
+            />
+            <input
+              ref={searchInputRef}
+              type="search"
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              placeholder="Buscar nome, apelido ou telefone..."
+              aria-label="Buscar cliente"
+              className="min-h-11 w-full rounded-lg border bg-white py-2 pr-9 pl-9 text-base sm:text-sm"
+              style={{ borderColor: 'var(--p-border-strong)' }}
+            />
+            {busca ? (
+              <button
+                type="button"
+                onClick={() => setBusca('')}
+                aria-label="Limpar busca"
+                className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md hover:bg-[#ebf0ee]"
+                style={{ color: 'var(--p-muted)' }}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            ) : (
+              <kbd
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold md:inline-flex"
+                style={{ backgroundColor: 'var(--p-bg)', borderColor: 'var(--p-border)', color: 'var(--p-muted)' }}
+              >
+                /
+              </kbd>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setOrdenacao((o) => (o === 'nome' ? 'capital' : 'nome'))}
+            aria-pressed={ordenacao === 'capital'}
+            title="Alternar ordenação entre Nome (A–Z) e Maior capital ativo"
+            className="ui-transition inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold hover:bg-[#ebf0ee] active:scale-[0.98]"
+            style={{
+              borderColor: ordenacao === 'capital' ? 'var(--p-action)' : 'var(--p-border-strong)',
+              backgroundColor: ordenacao === 'capital' ? 'var(--p-surface)' : '#ffffff',
+              color: 'var(--p-ink-strong)',
+            }}
+          >
+            <ArrowDownUp className="h-3.5 w-3.5" style={{ color: 'var(--p-action)' }} />
+            <span>{ordenacao === 'capital' ? 'Maior capital ativo' : 'Nome (A–Z)'}</span>
+          </button>
         </div>
       </div>
+
+      {clientes.length > 0 && (
+        <div
+          className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 md:flex-wrap md:overflow-visible md:pb-0"
+          role="group"
+          aria-label="Filtrar clientes"
+        >
+          {(
+            [
+              { id: 'todos', label: 'Todos', count: contagensFiltro.todos },
+              { id: 'atrasado_agora', label: 'Atrasados agora', count: contagensFiltro.atrasado_agora },
+              { id: 'pontual', label: 'Pontuais', count: contagensFiltro.pontual },
+              { id: 'divida_fixa', label: 'Com dívida fixa', count: contagensFiltro.divida_fixa },
+              { id: 'sem_telefone', label: 'Sem telefone', count: contagensFiltro.sem_telefone },
+            ] as { id: FiltroClientes; label: string; count: number }[]
+          ).map((chip) => {
+            const ativo = filtro === chip.id;
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => setFiltro(chip.id)}
+                className="ui-transition tabular-nums inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold active:scale-[0.98]"
+                style={{
+                  borderColor: ativo ? 'var(--p-action)' : 'var(--p-border-strong)',
+                  backgroundColor: ativo ? 'var(--p-action)' : '#ffffff',
+                  color: ativo ? 'var(--p-action-ink)' : 'var(--p-ink-strong)',
+                }}
+              >
+                <span>{chip.label}</span>
+                <span className="opacity-80">({chip.count})</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {filtrados.length === 0 ? (
         <div
@@ -96,19 +242,31 @@ export function ClientesView({
           style={{ backgroundColor: 'var(--p-card)', borderColor: 'var(--p-border)' }}
         >
           <p className="text-base font-medium" style={{ color: 'var(--p-ink-strong)' }}>
-            {clientes.length === 0 ? 'Nenhum cliente cadastrado ainda.' : 'Nenhum cliente encontrado para essa busca.'}
+            {clientes.length === 0 ? 'Nenhum cliente cadastrado ainda.' : 'Nenhum cliente encontrado para esse filtro.'}
           </p>
           <p className="mt-1 text-sm" style={{ color: 'var(--p-muted)' }}>
-            Ao cadastrar um novo empréstimo, o cliente aparece aqui automaticamente.
+            {clientes.length === 0
+              ? 'Ao cadastrar um novo empréstimo, o cliente aparece aqui automaticamente.'
+              : 'Limpe os filtros ou ajuste sua busca para visualizar os clientes.'}
           </p>
+          {clientes.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setBusca('');
+                setFiltro('todos');
+              }}
+              className="ui-transition mt-3 min-h-10 rounded-lg border bg-white px-4 py-1.5 text-xs font-semibold hover:bg-[#ebf0ee]"
+              style={{ borderColor: 'var(--p-border-strong)', color: 'var(--p-ink)' }}
+            >
+              Limpar filtros
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-          {filtrados.map((cli) => {
-            const doCliente = emprestimos.filter((e) => e.clienteId === cli.id);
-            const ativos = doCliente.filter((e) => e.status === 'ativo');
+          {filtrados.map(({ cli, doCliente, ativos, totalAtivo, pont }) => {
             const quitados = doCliente.filter((e) => e.status === 'quitado');
-            const totalAtivo = ativos.reduce((acc, cur) => acc + cur.valorEmprestado, 0);
             const totalJuro = ativos.reduce((acc, cur) => acc + (isDividaFixa(cur) ? 0 : cur.juroMensalValor), 0);
             const somenteDividaFixa = ativos.length > 0 && ativos.every((e) => isDividaFixa(e));
             const temDividaFixa = ativos.some((e) => isDividaFixa(e));
@@ -123,7 +281,6 @@ export function ClientesView({
                   })
                 : `Olá, ${cli.nome}! Tudo bem?`;
             const waUrl = buildWhatsAppUrl(cli.telefone, waText);
-            const pont = avaliarPontualidadeCliente(cli.id, emprestimos);
             const pontStyle =
               pont.nivel === 'pontual'
                 ? { bg: 'var(--p-success-bg)', border: 'var(--p-success-border)', color: 'var(--p-success-ink)' }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownUp,
   CheckCircle2,
@@ -134,6 +134,29 @@ export function AgendaView({
   const [quickForma, setQuickForma] = useState<FormaPagamento>('Pix');
   const [quickComEncargos, setQuickComEncargos] = useState(false);
   const [quickCodigoPix, setQuickCodigoPix] = useState('');
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const active = document.activeElement as HTMLElement | null;
+      if (
+        active &&
+        (active.tagName === 'INPUT' ||
+          active.tagName === 'TEXTAREA' ||
+          active.tagName === 'SELECT' ||
+          active.isContentEditable)
+      ) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"]')) return;
+      e.preventDefault();
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     try {
@@ -344,6 +367,7 @@ export function AgendaView({
                   style={{ color: 'var(--p-muted)' }}
                 />
                 <input
+                  ref={searchInputRef}
                   type="search"
                   value={busca}
                   onChange={(e) => onChangeBusca(e.target.value)}
@@ -352,7 +376,7 @@ export function AgendaView({
                   className="min-h-11 w-full rounded-lg border bg-white py-2 pr-9 pl-9 text-base sm:text-sm"
                   style={{ borderColor: 'var(--p-border-strong)' }}
                 />
-                {busca && (
+                {busca ? (
                   <button
                     type="button"
                     onClick={() => onChangeBusca('')}
@@ -362,6 +386,14 @@ export function AgendaView({
                   >
                     <X className="h-4 w-4" />
                   </button>
+                ) : (
+                  <kbd
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold md:inline-flex"
+                    style={{ backgroundColor: 'var(--p-bg)', borderColor: 'var(--p-border)', color: 'var(--p-muted)' }}
+                  >
+                    /
+                  </kbd>
                 )}
               </div>
 
