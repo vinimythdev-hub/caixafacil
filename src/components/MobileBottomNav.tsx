@@ -1,6 +1,6 @@
 import { Archive, CalendarDays, LayoutGrid, Users, Wallet } from 'lucide-react';
 
-export type AbaAtivaMobile = 'agenda' | 'clientes' | 'financeiro' | 'quitados' | 'imprimir' | 'admin';
+export type AbaAtivaMobile = 'agenda' | 'clientes' | 'financeiro' | 'quitados' | 'termos' | 'imprimir' | 'admin';
 
 interface MobileBottomNavProps {
   aba: AbaAtivaMobile;
@@ -21,6 +21,7 @@ export function MobileBottomNav({
 }: MobileBottomNavProps) {
   const isMaisActive =
     menuOpen ||
+    aba === 'termos' ||
     aba === 'imprimir' ||
     aba === 'admin' ||
     (canViewTotals ? aba === 'quitados' : aba === 'financeiro');

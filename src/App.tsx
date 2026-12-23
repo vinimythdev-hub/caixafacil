@@ -60,6 +60,9 @@ const QuitadosView = lazy(() =>
 const ReciboPagamentoModal = lazy(() =>
   import('./components/ReciboPagamentoModal').then((m) => ({ default: m.ReciboPagamentoModal })),
 );
+const TermosDocsView = lazy(() =>
+  import('./components/TermosDocsView').then((m) => ({ default: m.TermosDocsView })),
+);
 
 function ViewChunkFallback() {
   return (
@@ -189,7 +192,7 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
-type AbaAtiva = 'agenda' | 'clientes' | 'financeiro' | 'quitados' | 'imprimir' | 'admin';
+type AbaAtiva = 'agenda' | 'clientes' | 'financeiro' | 'quitados' | 'termos' | 'imprimir' | 'admin';
 type BootPhase = 'checking' | 'auth' | 'pin_locked' | 'ready';
 type SyncState = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -1948,6 +1951,7 @@ export function App() {
                 { id: 'clientes' as const, label: 'Clientes', shortLabel: 'Clientes', count: data.clientes.length, visible: true },
                 { id: 'financeiro' as const, label: 'Financeiro', shortLabel: 'Financeiro', visible: effectivePermissions.viewTotals },
                 { id: 'quitados' as const, label: 'Quitados', shortLabel: 'Quitados', count: qtdQuitados, visible: true },
+                { id: 'termos' as const, label: 'Termos & Docs', shortLabel: 'Termos', visible: true },
                 { id: 'imprimir' as const, label: 'Imprimir Folha', shortLabel: 'Imprimir', visible: effectivePermissions.printSheets },
                 {
                   id: 'admin' as const,
@@ -2008,7 +2012,7 @@ export function App() {
 
       <main id="conteudo-principal" className="mx-auto max-w-6xl px-3.5 py-4 pb-36 sm:px-6 md:py-6 md:pb-8">
         {/* Botão Voltar no celular para subtelas do menu Mais */}
-        {(aba === 'imprimir' || aba === 'admin' || aba === 'financeiro' || aba === 'quitados') && (
+        {(aba === 'imprimir' || aba === 'termos' || aba === 'admin' || aba === 'financeiro' || aba === 'quitados') && (
           <div className="no-print mb-3 md:hidden">
             <button
               type="button"
@@ -2259,6 +2263,20 @@ export function App() {
               emprestimos={data.emprestimos}
               clientes={data.clientes}
               ocultarValores={ocultarValoresEfetivo}
+              onAbrirEmprestimo={(emprestimoId) => setDetalheEmprestimoId(emprestimoId)}
+            />
+          )}
+
+          {aba === 'termos' && (
+            <TermosDocsView
+              data={data}
+              ledgerId={activeLedgerId}
+              ledgerName={storageMode !== 'browser-local' ? activeLedgerName : undefined}
+              storageMode={storageMode}
+              ocultarValores={ocultarValoresEfetivo}
+              canUploadDocuments={effectivePermissions.createLoan || effectivePermissions.editCapital}
+              canDeleteDocuments={effectivePermissions.editCapital || effectivePermissions.deleteRecords}
+              onSaveTermInfo={handleSaveTermInfo}
               onAbrirEmprestimo={(emprestimoId) => setDetalheEmprestimoId(emprestimoId)}
             />
           )}
@@ -2571,6 +2589,7 @@ export function App() {
         onClose={() => setMobileMenuOpen(false)}
         onOpenFinanceiro={() => setAba('financeiro')}
         onOpenQuitados={() => setAba('quitados')}
+        onOpenTermos={() => setAba('termos')}
         onOpenPrint={() => setAba('imprimir')}
         onOpenAdminSection={openAdminSection}
         onOpenConta={() => setContaDrawerOpen(true)}

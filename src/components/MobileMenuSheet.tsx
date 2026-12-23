@@ -3,6 +3,7 @@ import {
   BookOpen,
   ChevronRight,
   Database,
+  FileSignature,
   History,
   Lock,
   LogOut,
@@ -34,6 +35,7 @@ interface MobileMenuSheetProps {
   onClose: () => void;
   onOpenFinanceiro: () => void;
   onOpenQuitados: () => void;
+  onOpenTermos: () => void;
   onOpenPrint: () => void;
   onOpenAdminSection?: (section: AdminSectionId) => void;
   onOpenConta: () => void;
@@ -57,6 +59,7 @@ export function MobileMenuSheet({
   onClose,
   onOpenFinanceiro,
   onOpenQuitados,
+  onOpenTermos,
   onOpenPrint,
   onOpenAdminSection,
   onOpenConta,
@@ -165,6 +168,32 @@ export function MobileMenuSheet({
               <ChevronRight className="h-4 w-4 shrink-0" style={{ color: 'var(--p-muted)' }} />
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenTermos();
+            }}
+            className="ui-transition flex min-h-14 w-full items-center gap-3 rounded-xl border bg-white p-3 text-left hover:bg-[#f7f9f8] active:scale-[0.99]"
+            style={{ borderColor: 'var(--p-border-strong)' }}
+          >
+            <span
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg"
+              style={{ backgroundColor: 'var(--p-surface)', color: 'var(--p-action)' }}
+            >
+              <FileSignature className="h-5 w-5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold" style={{ color: 'var(--p-ink-strong)' }}>
+                Termos Jurídicos e Anexos
+              </span>
+              <span className="block text-xs" style={{ color: 'var(--p-muted)' }}>
+                Emitir termo A4 com CPF e guardar documentos
+              </span>
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0" style={{ color: 'var(--p-muted)' }} />
+          </button>
 
           {canPrintSheets && (
             <button
