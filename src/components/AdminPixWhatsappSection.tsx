@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { BookOpen, MessageSquare, QrCode, Smartphone } from 'lucide-react';
+import { BookOpen, FileSignature, MessageSquare, QrCode, Smartphone } from 'lucide-react';
 import { buildPixBrCode, normalizePixText, sanitizePixConfig } from '../../shared/pixBrCode.mjs';
 import type { LedgerItem } from '../domain/api';
 import { interpolarMensagemWhatsApp } from '../domain/finance';
@@ -44,6 +44,12 @@ export function AdminPixWhatsappSection({
   const [pixSalvoMsg, setPixSalvoMsg] = useState('');
   const [pixTestPreview, setPixTestPreview] = useState<{ qrDataUrl: string; brcode: string } | null>(null);
 
+  const [credorNome, setCredorNome] = useState(data.credorConfig?.nomeCompleto ?? '');
+  const [credorDoc, setCredorDoc] = useState(data.credorConfig?.cpfCnpj ?? '');
+  const [credorCidade, setCredorCidade] = useState(data.credorConfig?.cidadeUf ?? '');
+  const [credorEnd, setCredorEnd] = useState(data.credorConfig?.endereco ?? '');
+  const [credorSalvoMsg, setCredorSalvoMsg] = useState('');
+
   useEffect(() => {
     setReservaInput(formatBRLPlain(data.reservaCaixaLivre));
     setTplLembrete(data.whatsappTemplateLembrete);
@@ -58,13 +64,40 @@ export function AdminPixWhatsappSection({
     setPixErro('');
     setPixSalvoMsg('');
     setPixTestPreview(null);
+    setCredorNome(data.credorConfig?.nomeCompleto ?? '');
+    setCredorDoc(data.credorConfig?.cpfCnpj ?? '');
+    setCredorCidade(data.credorConfig?.cidadeUf ?? '');
+    setCredorEnd(data.credorConfig?.endereco ?? '');
+    setCredorSalvoMsg('');
   }, [
     activeLedgerId,
     data.reservaCaixaLivre,
     data.whatsappTemplateLembrete,
     data.whatsappTemplateRecibo,
     data.pixConfig,
+    data.credorConfig,
   ]);
+
+  const handleSaveCredor = (e: React.FormEvent) => {
+    e.preventDefault();
+    const nome = credorNome.trim();
+    const cpfCnpj = credorDoc.trim();
+    const cidadeUf = credorCidade.trim();
+    const endereco = credorEnd.trim();
+    onUpdateConfig({
+      credorConfig:
+        nome || cpfCnpj || cidadeUf || endereco
+          ? {
+              nomeCompleto: nome,
+              ...(cpfCnpj ? { cpfCnpj } : {}),
+              ...(cidadeUf ? { cidadeUf } : {}),
+              ...(endereco ? { endereco } : {}),
+            }
+          : undefined,
+    });
+    setCredorSalvoMsg('Dados do credor salvos.');
+    setTimeout(() => setCredorSalvoMsg(''), 2400);
+  };
 
   const handleSavePrefs = (e: React.FormEvent) => {
     e.preventDefault();
@@ -528,6 +561,88 @@ export function AdminPixWhatsappSection({
                 Exemplo simulado para Luciana Silva (dia 16, R$ 1.400,00).
               </p>
             </section>
+
+            {/* Dados do Credor para o Termo de Empréstimo */}
+            <form onSubmit={handleSaveCredor} className="space-y-3 rounded-xl border bg-white p-4 sm:p-5" style={{ borderColor: 'var(--p-border)' }}>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--p-ink-strong)' }}>
+                  <FileSignature className="h-4 w-4" style={{ color: 'var(--p-action)' }} />
+                  Dados do Credor (Termo Jurídico A4)
+                </h3>
+                {credorSalvoMsg && (
+                  <span className="text-xs font-semibold" style={{ color: 'var(--p-success-ink)' }}>
+                    {credorSalvoMsg}
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="cfg-credor-nome" className="mb-1 block text-xs font-medium" style={{ color: 'var(--p-ink-strong)' }}>
+                    Nome completo / Razão social
+                  </label>
+                  <input
+                    id="cfg-credor-nome"
+                    type="text"
+                    value={credorNome}
+                    onChange={(e) => setCredorNome(e.target.value)}
+                    placeholder="Ex: Raimundo Nonato Silva"
+                    className="min-h-10 w-full rounded-lg border bg-white px-3 py-1.5 text-sm"
+                    style={{ borderColor: 'var(--p-border-strong)' }}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="cfg-credor-doc" className="mb-1 block text-xs font-medium" style={{ color: 'var(--p-ink-strong)' }}>
+                    CPF ou CNPJ do Credor
+                  </label>
+                  <input
+                    id="cfg-credor-doc"
+                    type="text"
+                    value={credorDoc}
+                    onChange={(e) => setCredorDoc(e.target.value)}
+                    placeholder="000.000.000-00"
+                    className="tabular-nums min-h-10 w-full rounded-lg border bg-white px-3 py-1.5 text-sm"
+                    style={{ borderColor: 'var(--p-border-strong)' }}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="cfg-credor-cidade" className="mb-1 block text-xs font-medium" style={{ color: 'var(--p-ink-strong)' }}>
+                    Cidade / UF (Foro do termo)
+                  </label>
+                  <input
+                    id="cfg-credor-cidade"
+                    type="text"
+                    value={credorCidade}
+                    onChange={(e) => setCredorCidade(e.target.value)}
+                    placeholder="Ex: São Paulo/SP"
+                    className="min-h-10 w-full rounded-lg border bg-white px-3 py-1.5 text-sm"
+                    style={{ borderColor: 'var(--p-border-strong)' }}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="cfg-credor-end" className="mb-1 block text-xs font-medium" style={{ color: 'var(--p-ink-strong)' }}>
+                    Endereço (Opcional)
+                  </label>
+                  <input
+                    id="cfg-credor-end"
+                    type="text"
+                    value={credorEnd}
+                    onChange={(e) => setCredorEnd(e.target.value)}
+                    placeholder="Rua, bairro..."
+                    className="min-h-10 w-full rounded-lg border bg-white px-3 py-1.5 text-sm"
+                    style={{ borderColor: 'var(--p-border-strong)' }}
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  className="ui-transition min-h-10 rounded-lg px-4 py-1.5 text-xs font-semibold"
+                  style={{ backgroundColor: 'var(--p-action)', color: 'var(--p-action-ink)' }}
+                >
+                  Salvar Dados do Credor
+                </button>
+              </div>
+            </form>
           </div>
         )}
       </div>

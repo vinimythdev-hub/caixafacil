@@ -164,4 +164,23 @@ textarea:focus-visible {
     border: 1px solid #333333 !important;
     color: #111111 !important;
   }
+
+  body.printing-loan-term #conteudo-principal,
+  body.printing-loan-term header,
+  body.printing-loan-term nav,
+  body.printing-loan-term [data-drawer-backdrop="true"] {
+    display: none !important;
+  }
+
+  body.printing-loan-term .loan-term-sheet {
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
 }

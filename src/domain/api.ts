@@ -5,7 +5,7 @@ import type {
   UserStatus,
 } from '../../shared/permissions.mjs';
 import type { LedgerMonthSummary } from '../../shared/ledgerSummary.mjs';
-import type { CaixaFacilData, FullBackupV2 } from './types';
+import type { CaixaFacilData, FullBackupV2, LoanDocumentRecord, LoanDocumentType } from './types';
 
 export type { CustomPermissions, PermissionKey, UserPermissions, UserRole, UserStatus } from '../../shared/permissions.mjs';
 export type { LedgerMonthSummary } from '../../shared/ledgerSummary.mjs';
@@ -521,4 +521,48 @@ export function revokeClientPortal(params: {
     method: 'POST',
     body: JSON.stringify(params),
   });
+}
+
+export function listLoanDocuments(ledgerId: string | null | undefined, emprestimoId: string) {
+  const qs = new URLSearchParams({ emprestimoId });
+  if (ledgerId) qs.set('ledgerId', ledgerId);
+  return requestJson<{ ok: boolean; documents: LoanDocumentRecord[] }>(`/api/documents?${qs.toString()}`, {
+    method: 'GET',
+  });
+}
+
+export function uploadLoanDocument(params: {
+  ledgerId?: string | null;
+  emprestimoId: string;
+  clienteId: string;
+  docType: LoanDocumentType;
+  filename: string;
+  contentBase64: string;
+}) {
+  return requestJson<{ ok: boolean; document: LoanDocumentRecord }>('/api/documents', {
+    method: 'POST',
+    body: JSON.stringify(params),
+  });
+}
+
+export function deleteLoanDocument(ledgerId: string | null | undefined, documentId: string) {
+  const qs = new URLSearchParams();
+  if (ledgerId) qs.set('ledgerId', ledgerId);
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return requestJson<{ ok: boolean; removed: LoanDocumentRecord }>(
+    `/api/documents/${encodeURIComponent(documentId)}${suffix}`,
+    { method: 'DELETE' },
+  );
+}
+
+export function buildLoanDocumentFileUrl(
+  documentId: string,
+  ledgerId?: string | null,
+  download = false,
+): string {
+  const qs = new URLSearchParams();
+  if (ledgerId) qs.set('ledgerId', ledgerId);
+  if (download) qs.set('download', '1');
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return `/api/documents/${encodeURIComponent(documentId)}/file${suffix}`;
 }

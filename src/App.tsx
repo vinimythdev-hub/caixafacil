@@ -926,6 +926,8 @@ export function App() {
         nextClientes[idx] = {
           ...nextClientes[idx],
           nome: payload.nome,
+          cpf: payload.cpf || nextClientes[idx].cpf,
+          endereco: payload.endereco || nextClientes[idx].endereco,
           referencia: payload.referencia || nextClientes[idx].referencia,
           telefone: payload.telefone || nextClientes[idx].telefone,
         };
@@ -935,6 +937,8 @@ export function App() {
       nextClientes.push({
         id: clienteId,
         nome: payload.nome,
+        cpf: payload.cpf,
+        ...(payload.endereco ? { endereco: payload.endereco } : {}),
         referencia: payload.referencia || undefined,
         telefone: payload.telefone,
         criadoEm: new Date().toISOString(),
@@ -1294,6 +1298,8 @@ export function App() {
     clienteId: string;
     emprestimoId: string;
     nome: string;
+    cpf?: string;
+    endereco?: string;
     referencia: string;
     telefone: string;
     diaVencimento: number;
@@ -1307,7 +1313,14 @@ export function App() {
       ...prev,
       clientes: prev.clientes.map((c) =>
         c.id === payload.clienteId
-          ? { ...c, nome: payload.nome, referencia: payload.referencia || undefined, telefone: payload.telefone }
+          ? {
+              ...c,
+              nome: payload.nome,
+              cpf: payload.cpf ?? c.cpf,
+              endereco: payload.endereco !== undefined ? payload.endereco : c.endereco,
+              referencia: payload.referencia || undefined,
+              telefone: payload.telefone,
+            }
           : c,
       ),
       emprestimos: prev.emprestimos.map((e) => {
@@ -1336,6 +1349,32 @@ export function App() {
           observacoes: payload.observacoes || undefined,
         };
       }),
+    }));
+  };
+
+  const handleSaveTermInfo = (payload: {
+    emprestimoId: string;
+    clienteId: string;
+    clienteCpf?: string;
+    termoCodigo: string;
+    termoEmitidoEm: string;
+    termoHashSha256: string;
+  }) => {
+    setData((prev) => ({
+      ...prev,
+      clientes: payload.clienteCpf
+        ? prev.clientes.map((c) => (c.id === payload.clienteId ? { ...c, cpf: payload.clienteCpf } : c))
+        : prev.clientes,
+      emprestimos: prev.emprestimos.map((e) =>
+        e.id === payload.emprestimoId
+          ? {
+              ...e,
+              termoCodigo: payload.termoCodigo,
+              termoEmitidoEm: payload.termoEmitidoEm,
+              termoHashSha256: payload.termoHashSha256,
+            }
+          : e,
+      ),
     }));
   };
 
@@ -2346,6 +2385,8 @@ export function App() {
               effectivePermissions.editCapital ||
               effectivePermissions.printSheets
             }
+            credorConfig={data.credorConfig}
+            pixConfig={data.pixConfig}
             onClose={() => setDetalheEmprestimoId(null)}
             onOpenContrato={(eid) => setDetalheEmprestimoId(eid)}
             onOpenReceipt={(r) => {
@@ -2353,6 +2394,7 @@ export function App() {
               setReceiptCanUndo(false);
               setActiveReceipt(enriched);
             }}
+            onSaveTermInfo={handleSaveTermInfo}
             onAtualizarCadastro={handleAtualizarCadastro}
             onRenegociarContrato={handleRenegociarContrato}
             onReceberJuro={(empId, comp, forma, valorCents, dataPg, codigoComprovante) =>

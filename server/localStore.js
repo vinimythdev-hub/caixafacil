@@ -12,6 +12,7 @@ function emptyStore() {
     user_ledgers: [],
     receipts: [],
     client_portals: [],
+    loan_documents: [],
   };
 }
 
@@ -28,6 +29,7 @@ function normalizeStore(parsed) {
     user_ledgers: Array.isArray(parsed.user_ledgers) ? parsed.user_ledgers : [],
     receipts: Array.isArray(parsed.receipts) ? parsed.receipts : [],
     client_portals: Array.isArray(parsed.client_portals) ? parsed.client_portals : [],
+    loan_documents: Array.isArray(parsed.loan_documents) ? parsed.loan_documents : [],
   };
 }
 

@@ -213,7 +213,8 @@ export function validateStateMutationByPermissions(prevData, nextData, role, per
     stableJson(prev.socios ?? []) !== stableJson(next.socios ?? []) ||
     (prev.whatsappTemplateLembrete ?? '') !== (next.whatsappTemplateLembrete ?? '') ||
     (prev.whatsappTemplateRecibo ?? '') !== (next.whatsappTemplateRecibo ?? '') ||
-    stableJson(prev.pixConfig ?? null) !== stableJson(next.pixConfig ?? null);
+    stableJson(prev.pixConfig ?? null) !== stableJson(next.pixConfig ?? null) ||
+    stableJson(prev.credorConfig ?? null) !== stableJson(next.credorConfig ?? null);
 
   if (configChanged && !effective.editWhatsappConfig) {
     return {

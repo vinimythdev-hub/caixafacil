@@ -21,10 +21,35 @@ export type StatusCobrancaMes = 'pago' | 'vence_hoje' | 'atrasado' | 'a_vencer' 
 export interface Cliente {
   id: string;
   nome: string;
+  cpf?: string;
+  endereco?: string;
   referencia?: string;
   telefone: string;
   observacoes?: string;
   criadoEm: string;
+}
+
+export interface CredorConfig {
+  nomeCompleto: string;
+  cpfCnpj?: string;
+  cidadeUf?: string;
+  endereco?: string;
+}
+
+export type LoanDocumentType = 'termo_assinado' | 'documento_pessoal' | 'comprovante_entrega';
+
+export interface LoanDocumentRecord {
+  id: string;
+  ledgerId: string;
+  emprestimoId: string;
+  clienteId: string;
+  docType: LoanDocumentType;
+  filename: string;
+  mimeType: string;
+  byteSize: number;
+  sha256: string;
+  uploadedByUserId: number | null;
+  createdAt: string;
 }
 
 export interface MovimentoCapital {
@@ -67,6 +92,9 @@ export interface Emprestimo {
   juroDiarioAtrasoPercent?: number; // % por dia de atraso (ex: 0.5 = 0,5%/dia)
   contratoOrigemId?: string; // ID do contrato anterior se originado de renegociação
   contratoDestinoId?: string; // ID do novo contrato se encerrado por renegociação
+  termoCodigo?: string;
+  termoEmitidoEm?: string;
+  termoHashSha256?: string;
   status: StatusContrato;
   observacoes?: string;
   pagamentosJuros: PagamentoJuro[];
@@ -106,6 +134,7 @@ export interface CaixaFacilData {
   whatsappTemplateLembrete: string;
   whatsappTemplateRecibo: string;
   pixConfig?: PixConfig;
+  credorConfig?: CredorConfig;
   movimentosCaixa?: MovimentoCaixaAvulso[];
   clientes: Cliente[];
   emprestimos: Emprestimo[];

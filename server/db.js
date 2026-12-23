@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import pg from 'pg';
 import {
@@ -208,6 +209,22 @@ export function createDatabase({ rootDir }) {
       );
       CREATE INDEX IF NOT EXISTS idx_cf_client_portals_lookup
         ON cf_client_portals (ledger_id, cliente_id, status);
+      CREATE TABLE IF NOT EXISTS cf_loan_documents (
+        id TEXT PRIMARY KEY,
+        ledger_id TEXT NOT NULL REFERENCES cf_ledgers(id) ON DELETE CASCADE,
+        emprestimo_id TEXT NOT NULL,
+        cliente_id TEXT NOT NULL,
+        doc_type TEXT NOT NULL,
+        filename TEXT NOT NULL,
+        mime_type TEXT NOT NULL,
+        byte_size INTEGER NOT NULL,
+        sha256 TEXT NOT NULL,
+        content BYTEA NOT NULL,
+        uploaded_by_user_id INTEGER REFERENCES cf_users(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_cf_loan_documents_loan
+        ON cf_loan_documents (ledger_id, emprestimo_id, created_at DESC);
     `);
 
     if (!sessionSecret) {
@@ -2056,6 +2073,147 @@ export function createDatabase({ rootDir }) {
     };
   }
 
+  function normalizeLoanDocumentMeta(row) {
+    if (!row) return null;
+    return {
+      id: row.id,
+      ledgerId: row.ledger_id,
+      emprestimoId: row.emprestimo_id,
+      clienteId: row.cliente_id,
+      docType: row.doc_type,
+      filename: row.filename,
+      mimeType: row.mime_type,
+      byteSize: Number(row.byte_size ?? 0),
+      sha256: row.sha256,
+      uploadedByUserId: row.uploaded_by_user_id ?? null,
+      createdAt:
+        row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at ?? ''),
+    };
+  }
+
+  function getLocalDocumentsDir() {
+    return path.join(dataDir, 'documents');
+  }
+
+  async function saveLoanDocument({
+    id,
+    ledgerId,
+    emprestimoId,
+    clienteId,
+    docType,
+    filename,
+    mimeType,
+    buffer,
+    sha256,
+    userId,
+  }) {
+    if (mode === 'postgres') {
+      const { rows } = await pool.query(
+        `INSERT INTO cf_loan_documents
+          (id, ledger_id, emprestimo_id, cliente_id, doc_type, filename, mime_type, byte_size, sha256, content, uploaded_by_user_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+         RETURNING id, ledger_id, emprestimo_id, cliente_id, doc_type, filename, mime_type, byte_size, sha256, uploaded_by_user_id, created_at`,
+        [id, ledgerId, emprestimoId, clienteId, docType, filename, mimeType, buffer.length, sha256, buffer, userId ?? null],
+      );
+      return normalizeLoanDocumentMeta(rows[0]);
+    }
+
+    ensureDataDir();
+    const docsDir = getLocalDocumentsDir();
+    fs.mkdirSync(docsDir, { recursive: true, mode: 0o700 });
+    const filePath = path.join(docsDir, `${id}.bin`);
+    fs.writeFileSync(filePath, buffer, { mode: 0o600 });
+
+    const store = readLocalStore();
+    const record = {
+      id,
+      ledger_id: ledgerId,
+      emprestimo_id: emprestimoId,
+      cliente_id: clienteId,
+      doc_type: docType,
+      filename,
+      mime_type: mimeType,
+      byte_size: buffer.length,
+      sha256,
+      uploaded_by_user_id: userId ?? null,
+      created_at: new Date().toISOString(),
+    };
+    store.loan_documents.push(record);
+    writeLocalStore(store);
+    return normalizeLoanDocumentMeta(record);
+  }
+
+  async function listLoanDocuments({ ledgerId, emprestimoId }) {
+    if (mode === 'postgres') {
+      const { rows } = await pool.query(
+        `SELECT id, ledger_id, emprestimo_id, cliente_id, doc_type, filename, mime_type, byte_size, sha256, uploaded_by_user_id, created_at
+           FROM cf_loan_documents
+          WHERE ledger_id = $1 AND emprestimo_id = $2
+          ORDER BY created_at DESC`,
+        [ledgerId, emprestimoId],
+      );
+      return rows.map(normalizeLoanDocumentMeta);
+    }
+
+    const store = readLocalStore();
+    return store.loan_documents
+      .filter((d) => d.ledger_id === ledgerId && d.emprestimo_id === emprestimoId)
+      .sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')))
+      .map(normalizeLoanDocumentMeta);
+  }
+
+  async function getLoanDocumentFile({ ledgerId, documentId }) {
+    if (mode === 'postgres') {
+      const { rows } = await pool.query(
+        `SELECT id, ledger_id, emprestimo_id, cliente_id, doc_type, filename, mime_type, byte_size, sha256, content, uploaded_by_user_id, created_at
+           FROM cf_loan_documents
+          WHERE ledger_id = $1 AND id = $2
+          LIMIT 1`,
+        [ledgerId, documentId],
+      );
+      if (!rows[0]) return null;
+      return {
+        meta: normalizeLoanDocumentMeta(rows[0]),
+        buffer: Buffer.isBuffer(rows[0].content) ? rows[0].content : Buffer.from(rows[0].content),
+      };
+    }
+
+    const store = readLocalStore();
+    const record = store.loan_documents.find((d) => d.ledger_id === ledgerId && d.id === documentId);
+    if (!record) return null;
+    const filePath = path.join(getLocalDocumentsDir(), `${record.id}.bin`);
+    if (!fs.existsSync(filePath)) return null;
+    return {
+      meta: normalizeLoanDocumentMeta(record),
+      buffer: fs.readFileSync(filePath),
+    };
+  }
+
+  async function deleteLoanDocument({ ledgerId, documentId }) {
+    if (mode === 'postgres') {
+      const { rows } = await pool.query(
+        `DELETE FROM cf_loan_documents
+          WHERE ledger_id = $1 AND id = $2
+          RETURNING id, ledger_id, emprestimo_id, cliente_id, doc_type, filename, mime_type, byte_size, sha256, uploaded_by_user_id, created_at`,
+        [ledgerId, documentId],
+      );
+      return normalizeLoanDocumentMeta(rows[0] ?? null);
+    }
+
+    const store = readLocalStore();
+    const idx = store.loan_documents.findIndex((d) => d.ledger_id === ledgerId && d.id === documentId);
+    if (idx < 0) return null;
+    const [removed] = store.loan_documents.splice(idx, 1);
+    writeLocalStore(store);
+    const filePath = path.join(getLocalDocumentsDir(), `${removed.id}.bin`);
+    try {
+      if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    } catch {
+      // ignora erro de limpeza de arquivo local
+    }
+    return normalizeLoanDocumentMeta(removed);
+  }
+
   async function getSharedState(ledgerId = null) {
     return getLedgerState(ledgerId);
   }
@@ -2105,6 +2263,10 @@ export function createDatabase({ rootDir }) {
     getActiveClientPortalForClient,
     revokeClientPortal,
     getClientPortalContext,
+    saveLoanDocument,
+    listLoanDocuments,
+    getLoanDocumentFile,
+    deleteLoanDocument,
     getState: getSharedState,
     saveState: saveSharedState,
     close: async () => {

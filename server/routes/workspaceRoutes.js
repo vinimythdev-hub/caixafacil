@@ -4,7 +4,14 @@ import { validateCaixaFacilData } from '../../shared/validateData.mjs';
 import { extractOperationalAuditEvents } from '../../shared/operationalAudit.mjs';
 import { isValidReceiptCode, sanitizeReceiptPayload } from '../receiptHtml.js';
 import { isValidPortalToken } from '../portalHtml.js';
-import { readJsonBody, requireSession, sendJson } from '../httpUtils.js';
+import {
+  detectDocumentMimeType,
+  MAX_DOCUMENT_BYTES,
+  sanitizeDocumentFilename,
+  sha256Hex,
+  VALID_DOC_TYPES,
+} from '../documentUtils.js';
+import { readJsonBody, requireSession, SECURITY_HEADERS, sendJson } from '../httpUtils.js';
 
 /**
  * Trata sincronização do estado da caderneta (/api/state), comprovantes e portais do cliente.
@@ -380,6 +387,229 @@ export async function handleWorkspaceRoutes(ctx) {
     }
     const revokedCount = await db.revokeClientPortal({ ledgerId, clienteId });
     sendJson(res, 200, { ok: true, revokedCount });
+    return true;
+  }
+
+  if (pathname === '/api/documents' && method === 'GET') {
+    const session = await requireSession(req, res, { db, dbReady });
+    if (!session) return true;
+    const emprestimoId = reqUrl.searchParams.get('emprestimoId')?.trim() ?? '';
+    if (!emprestimoId) {
+      sendJson(res, 400, { error: 'Contrato não informado.' });
+      return true;
+    }
+    const requestedLedgerId = reqUrl.searchParams.get('ledgerId')?.trim() ?? '';
+    const ledgerId = requestedLedgerId || (await db.getDefaultLedgerIdForUser(session.user));
+    if (!ledgerId) {
+      sendJson(res, 403, { error: 'Nenhuma caderneta vinculada.' });
+      return true;
+    }
+    const allowed = await db.userCanAccessLedger(session.user, ledgerId);
+    if (!allowed) {
+      sendJson(res, 403, { error: 'Sem permissão para acessar documentos desta caderneta.' });
+      return true;
+    }
+    const documents = await db.listLoanDocuments({ ledgerId, emprestimoId });
+    sendJson(res, 200, { ok: true, documents });
+    return true;
+  }
+
+  if (pathname === '/api/documents' && method === 'POST') {
+    const session = await requireSession(req, res, { db, dbReady });
+    if (!session) return true;
+    const canUpload =
+      session.user.role === 'admin' ||
+      Boolean(session.user.effectivePermissions?.createLoan) ||
+      Boolean(session.user.effectivePermissions?.editCapital);
+    if (!canUpload) {
+      sendJson(res, 403, { error: 'Seu perfil não tem permissão para anexar documentos.' });
+      return true;
+    }
+
+    const body = await readJsonBody(req, 8 * 1024 * 1024);
+    const emprestimoId = typeof body.emprestimoId === 'string' ? body.emprestimoId.trim() : '';
+    const clienteId = typeof body.clienteId === 'string' ? body.clienteId.trim() : '';
+    const docType = typeof body.docType === 'string' ? body.docType.trim() : 'termo_assinado';
+    const rawBase64 = typeof body.contentBase64 === 'string' ? body.contentBase64.trim() : '';
+    if (!emprestimoId || !clienteId) {
+      sendJson(res, 400, { error: 'Informe o contrato e o cliente do documento.' });
+      return true;
+    }
+    if (!VALID_DOC_TYPES.has(docType)) {
+      sendJson(res, 400, { error: 'Tipo de documento inválido.' });
+      return true;
+    }
+    if (!rawBase64) {
+      sendJson(res, 400, { error: 'Arquivo vazio ou inválido.' });
+      return true;
+    }
+
+    const requestedLedgerId = typeof body.ledgerId === 'string' ? body.ledgerId.trim() : '';
+    const ledgerId = requestedLedgerId || (await db.getDefaultLedgerIdForUser(session.user));
+    if (!ledgerId) {
+      sendJson(res, 403, { error: 'Nenhuma caderneta vinculada.' });
+      return true;
+    }
+    const allowed = await db.userCanAccessLedger(session.user, ledgerId);
+    if (!allowed) {
+      sendJson(res, 403, { error: 'Sem permissão para anexar documentos nesta caderneta.' });
+      return true;
+    }
+
+    let ledgerState;
+    try {
+      ledgerState = await db.getLedgerState(ledgerId);
+    } catch (err) {
+      if (err?.message === 'LEDGER_NOT_FOUND') {
+        sendJson(res, 404, { error: 'Caderneta não encontrada.' });
+        return true;
+      }
+      throw err;
+    }
+    if (ledgerState.archived) {
+      sendJson(res, 403, { error: 'Esta caderneta está arquivada e não aceita novos anexos.' });
+      return true;
+    }
+    const loanExists = (ledgerState.data?.emprestimos ?? []).some(
+      (e) => e.id === emprestimoId && e.clienteId === clienteId,
+    );
+    if (!loanExists) {
+      sendJson(res, 404, { error: 'Contrato ou cliente não encontrados nesta caderneta.' });
+      return true;
+    }
+
+    const cleanB64 = rawBase64.replace(/^data:[^;]+;base64,/i, '');
+    const buffer = Buffer.from(cleanB64, 'base64');
+    if (!buffer.length || buffer.length > MAX_DOCUMENT_BYTES) {
+      sendJson(res, 400, { error: 'O arquivo deve ter entre 1 byte e 5 MB.' });
+      return true;
+    }
+
+    const detectedMime = detectDocumentMimeType(buffer);
+    if (!detectedMime) {
+      sendJson(res, 400, {
+        error: 'Formato não permitido. Envie apenas PDF, JPG, PNG ou WEBP válidos.',
+      });
+      return true;
+    }
+
+    const filename = sanitizeDocumentFilename(body.filename, detectedMime);
+    const sha256 = sha256Hex(buffer);
+    const id = `doc-${crypto.randomBytes(10).toString('hex')}`;
+    const saved = await db.saveLoanDocument({
+      id,
+      ledgerId,
+      emprestimoId,
+      clienteId,
+      docType,
+      filename,
+      mimeType: detectedMime,
+      buffer,
+      sha256,
+      userId: session.user.id,
+    });
+
+    try {
+      await db.addAuditLog({
+        actorId: session.user.id,
+        actorUsername: session.user.username,
+        action: 'LOAN_DOCUMENT_UPLOADED',
+        targetUsername: clienteId,
+        details: {
+          ledgerId,
+          emprestimoId,
+          documentId: saved.id,
+          docType,
+          filename,
+          byteSize: saved.byteSize,
+          sha256,
+        },
+      });
+    } catch {
+      // auditoria não bloqueia resposta
+    }
+
+    sendJson(res, 201, { ok: true, document: saved });
+    return true;
+  }
+
+  if (pathname.startsWith('/api/documents/') && pathname.endsWith('/file') && method === 'GET') {
+    const session = await requireSession(req, res, { db, dbReady });
+    if (!session) return true;
+    const documentId = pathname.slice('/api/documents/'.length, -'/file'.length).trim();
+    if (!documentId || documentId.includes('/')) {
+      sendJson(res, 400, { error: 'Documento inválido.' });
+      return true;
+    }
+    const requestedLedgerId = reqUrl.searchParams.get('ledgerId')?.trim() ?? '';
+    const ledgerId = requestedLedgerId || (await db.getDefaultLedgerIdForUser(session.user));
+    if (!ledgerId || !(await db.userCanAccessLedger(session.user, ledgerId))) {
+      sendJson(res, 403, { error: 'Sem permissão para acessar este documento.' });
+      return true;
+    }
+    const found = await db.getLoanDocumentFile({ ledgerId, documentId });
+    if (!found) {
+      sendJson(res, 404, { error: 'Documento não encontrado.' });
+      return true;
+    }
+    const forceDownload = reqUrl.searchParams.get('download') === '1';
+    const disposition = forceDownload ? 'attachment' : 'inline';
+    res.writeHead(200, {
+      'Content-Type': found.meta.mimeType,
+      'Content-Length': String(found.buffer.length),
+      'Content-Disposition': `${disposition}; filename="${found.meta.filename}"`,
+      'Cache-Control': 'no-store',
+      ...SECURITY_HEADERS,
+    });
+    res.end(found.buffer);
+    return true;
+  }
+
+  if (pathname.startsWith('/api/documents/') && method === 'DELETE') {
+    const session = await requireSession(req, res, { db, dbReady });
+    if (!session) return true;
+    const canDelete =
+      session.user.role === 'admin' ||
+      Boolean(session.user.effectivePermissions?.editCapital) ||
+      Boolean(session.user.effectivePermissions?.deleteRecords);
+    if (!canDelete) {
+      sendJson(res, 403, { error: 'Seu perfil não tem permissão para excluir documentos.' });
+      return true;
+    }
+    const documentId = pathname.slice('/api/documents/'.length).trim();
+    if (!documentId || documentId.includes('/')) {
+      sendJson(res, 400, { error: 'Documento inválido.' });
+      return true;
+    }
+    const requestedLedgerId = reqUrl.searchParams.get('ledgerId')?.trim() ?? '';
+    const ledgerId = requestedLedgerId || (await db.getDefaultLedgerIdForUser(session.user));
+    if (!ledgerId || !(await db.userCanAccessLedger(session.user, ledgerId))) {
+      sendJson(res, 403, { error: 'Sem permissão para excluir este documento.' });
+      return true;
+    }
+    const removed = await db.deleteLoanDocument({ ledgerId, documentId });
+    if (!removed) {
+      sendJson(res, 404, { error: 'Documento não encontrado.' });
+      return true;
+    }
+    try {
+      await db.addAuditLog({
+        actorId: session.user.id,
+        actorUsername: session.user.username,
+        action: 'LOAN_DOCUMENT_DELETED',
+        targetUsername: removed.clienteId,
+        details: {
+          ledgerId,
+          emprestimoId: removed.emprestimoId,
+          documentId: removed.id,
+          filename: removed.filename,
+          sha256: removed.sha256,
+        },
+      });
+    } catch {
+      // ignora erro de auditoria
+    }
+    sendJson(res, 200, { ok: true, removed });
     return true;
   }
 

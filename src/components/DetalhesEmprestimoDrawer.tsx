@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   CheckCircle2,
   Copy,
+  FileSignature,
   Link2,
   MessageCircle,
   ReceiptText,
@@ -10,11 +11,14 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { formatCpfBR, isValidCpfDigits, stripCpfDigits } from '../../shared/cpf.mjs';
 import type { LedgerItem, StorageMode } from '../domain/api';
 import type { ReceiptData } from '../domain/receipt';
 import { useDrawerClose } from '../hooks/useDrawerClose';
 import { ClientPortalShareCard } from './ClientPortalShareCard';
+import { LoanTermModal } from './LoanTermModal';
 import { CapitalMovementsSection } from './drawer/CapitalMovementsSection';
+import { LoanDocumentsSection } from './drawer/LoanDocumentsSection';
 import { PaymentHistorySection } from './drawer/PaymentHistorySection';
 import { TransferContractSection } from './drawer/TransferContractSection';
 import {
@@ -42,10 +46,12 @@ import {
 } from '../domain/format';
 import type {
   Cliente,
+  CredorConfig,
   Emprestimo,
   FormaPagamento,
   ModalidadeContrato,
   PagamentoJuro,
+  PixConfig,
   StatusCobrancaMes,
 } from '../domain/types';
 import { StatusBadge } from './StatusBadge';
@@ -76,13 +82,25 @@ interface DetalhesEmprestimoDrawerProps {
   pixEnabled?: boolean;
   defaultRequireLast4?: boolean;
   canManagePortal?: boolean;
+  credorConfig?: CredorConfig;
+  pixConfig?: PixConfig;
   onClose: () => void;
   onOpenContrato?: (emprestimoId: string) => void;
   onOpenReceipt?: (receipt: ReceiptData) => void;
+  onSaveTermInfo?: (payload: {
+    emprestimoId: string;
+    clienteId: string;
+    clienteCpf?: string;
+    termoCodigo: string;
+    termoEmitidoEm: string;
+    termoHashSha256: string;
+  }) => void;
   onAtualizarCadastro: (payload: {
     clienteId: string;
     emprestimoId: string;
     nome: string;
+    cpf?: string;
+    endereco?: string;
     referencia: string;
     telefone: string;
     diaVencimento: number;
@@ -153,9 +171,12 @@ export function DetalhesEmprestimoDrawer({
   pixEnabled = false,
   defaultRequireLast4 = true,
   canManagePortal = true,
+  credorConfig,
+  pixConfig,
   onClose,
   onOpenContrato,
   onOpenReceipt,
+  onSaveTermInfo,
   onAtualizarCadastro,
   onRenegociarContrato,
   onReceberJuro,
@@ -169,8 +190,12 @@ export function DetalhesEmprestimoDrawer({
   onTransferContract,
 }: DetalhesEmprestimoDrawerProps) {
   const [nome, setNome] = useState('');
+  const [cpfInput, setCpfInput] = useState('');
+  const [enderecoInput, setEnderecoInput] = useState('');
+  const [cpfEditErro, setCpfEditErro] = useState('');
   const [referencia, setReferencia] = useState('');
   const [telefone, setTelefone] = useState('');
+  const [termModalOpen, setTermModalOpen] = useState(false);
   const [diaVencimento, setDiaVencimento] = useState('1');
   const [dataVencimentoCombinada, setDataVencimentoCombinada] = useState('');
   const [juroInput, setJuroInput] = useState('');
@@ -201,6 +226,9 @@ export function DetalhesEmprestimoDrawer({
   useEffect(() => {
     if (!open || !emprestimo || !cliente) return;
     setNome(cliente.nome);
+    setCpfInput(formatCpfBR(cliente.cpf ?? ''));
+    setEnderecoInput(cliente.endereco ?? '');
+    setCpfEditErro('');
     setReferencia(cliente.referencia ?? '');
     setTelefone(formatPhoneBR(cliente.telefone));
     setDiaVencimento(String(emprestimo.diaVencimento));
@@ -368,6 +396,13 @@ export function DetalhesEmprestimoDrawer({
     const diaNum = Number.isFinite(diaFromCombinada) ? diaFromCombinada : emprestimo.diaVencimento;
     if (!nome.trim() || juroCents < 0 || !Number.isFinite(diaNum)) return;
 
+    const cleanCpf = stripCpfDigits(cpfInput);
+    if (cleanCpf && !isValidCpfDigits(cleanCpf)) {
+      setCpfEditErro('CPF inválido (11 dígitos).');
+      return;
+    }
+    setCpfEditErro('');
+
     const multaCents = parseBRLToCents(multaAtrasoInput);
     const juroDiaNum = Number.parseFloat(juroDiaAtrasoInput.replace(',', '.'));
 
@@ -375,6 +410,8 @@ export function DetalhesEmprestimoDrawer({
       clienteId: cliente.id,
       emprestimoId: emprestimo.id,
       nome: nome.trim(),
+      cpf: cleanCpf || undefined,
+      endereco: enderecoInput.trim() || undefined,
       referencia: referencia.trim(),
       telefone: stripDigits(telefone),
       diaVencimento: Math.min(31, Math.max(1, diaNum)),
@@ -401,8 +438,10 @@ export function DetalhesEmprestimoDrawer({
   const historicoCount = emprestimo.movimentosCapital.length + emprestimo.pagamentosJuros.length;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/35"
+    <>
+      <div
+        data-drawer-backdrop="true"
+        className="fixed inset-0 z-50 flex justify-end bg-black/35"
       role="dialog"
       aria-modal="true"
       aria-labelledby="titulo-detalhes-emprestimo"
@@ -1048,6 +1087,39 @@ export function DetalhesEmprestimoDrawer({
                   style={{ borderColor: 'var(--p-border-strong)' }}
                 />
               </div>
+              <div>
+                <label htmlFor="edit-cpf" className="mb-1 block text-xs font-medium" style={{ color: 'var(--p-muted)' }}>
+                  CPF
+                </label>
+                <input
+                  id="edit-cpf"
+                  type="text"
+                  inputMode="numeric"
+                  value={cpfInput}
+                  onChange={(e) => {
+                    setCpfEditErro('');
+                    setCpfInput(formatCpfBR(e.target.value));
+                  }}
+                  placeholder="000.000.000-00"
+                  className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base sm:text-sm"
+                  style={{ borderColor: cpfEditErro ? 'var(--p-danger-ink)' : 'var(--p-border-strong)' }}
+                />
+                {cpfEditErro && <p className="mt-1 text-xs font-medium" style={{ color: 'var(--p-danger-ink)' }}>{cpfEditErro}</p>}
+              </div>
+              <div>
+                <label htmlFor="edit-endereco" className="mb-1 block text-xs font-medium" style={{ color: 'var(--p-muted)' }}>
+                  Endereço / Cidade
+                </label>
+                <input
+                  id="edit-endereco"
+                  type="text"
+                  value={enderecoInput}
+                  onChange={(e) => setEnderecoInput(e.target.value)}
+                  placeholder="Rua, bairro ou cidade"
+                  className="min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm"
+                  style={{ borderColor: 'var(--p-border-strong)' }}
+                />
+              </div>
               {fixa ? (
                 <div>
                   <label htmlFor="edit-prazo-combinado" className="mb-1 block text-xs font-medium" style={{ color: 'var(--p-muted)' }}>
@@ -1217,9 +1289,45 @@ export function DetalhesEmprestimoDrawer({
             </>
           )}
 
-          {/* Portal do Cliente e Pagamento Pix + Histórico */}
+          {/* Portal do Cliente, Termo Jurídico, Anexos e Histórico */}
           {activeTab === 'historico' && (
             <>
+              <section
+                aria-label="Termo de empréstimo jurídico"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4"
+                style={{ backgroundColor: 'var(--p-surface)', borderColor: 'var(--p-border-strong)' }}
+              >
+                <div className="min-w-0 flex-1">
+                  <h3 className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--p-ink-strong)' }}>
+                    <FileSignature className="h-4 w-4" style={{ color: 'var(--p-action)' }} />
+                    Termo de Empréstimo (A4)
+                  </h3>
+                  <p className="mt-0.5 text-xs" style={{ color: 'var(--p-muted)' }}>
+                    {emprestimo.termoCodigo
+                      ? `Emitido (${emprestimo.termoCodigo}) • CPF ${cliente.cpf ? formatCpfBR(cliente.cpf) : 'pendente'}`
+                      : 'Gere o documento particular com CPF, cláusulas e assinaturas.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTermModalOpen(true)}
+                  className="ui-transition inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold"
+                  style={{ backgroundColor: 'var(--p-action)', color: 'var(--p-action-ink)' }}
+                >
+                  <FileSignature className="h-3.5 w-3.5" />
+                  <span>{emprestimo.termoCodigo ? 'Abrir / Imprimir Termo' : 'Gerar Termo'}</span>
+                </button>
+              </section>
+
+              <LoanDocumentsSection
+                ledgerId={currentLedgerId}
+                emprestimoId={emprestimo.id}
+                clienteId={cliente.id}
+                storageMode={storageMode}
+                canUpload={canCreateLoan || canEditCapital}
+                canDelete={canEditCapital || canDeleteRecords}
+              />
+
               <ClientPortalShareCard
                 clienteId={cliente.id}
                 clienteNome={cliente.nome}
@@ -1247,6 +1355,20 @@ export function DetalhesEmprestimoDrawer({
           )}
         </div>
       </div>
-    </div>
+      </div>
+
+      {onSaveTermInfo && (
+        <LoanTermModal
+          open={termModalOpen}
+          emprestimo={emprestimo}
+          cliente={cliente}
+          credorConfig={credorConfig}
+          pixConfig={pixConfig}
+          ledgerName={ledgerName}
+          onClose={() => setTermModalOpen(false)}
+          onSaveTermInfo={onSaveTermInfo}
+        />
+      )}
+    </>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { X, Phone, Calendar, UserCheck, Percent, BadgeCheck, AlertTriangle } from 'lucide-react';
+import { formatCpfBR, isValidCpfDigits, stripCpfDigits } from '../../shared/cpf.mjs';
 import {
   avaliarPontualidadeCliente,
   calcularJuroPorPercentual,
@@ -14,6 +15,8 @@ export interface NovoEmprestimoPayload {
   clienteExistenteId?: string;
   modalidade: ModalidadeContrato;
   nome: string;
+  cpf: string;
+  endereco: string;
   referencia: string;
   telefone: string;
   diaVencimento: number;
@@ -47,6 +50,8 @@ export function NovoEmprestimoDrawer({
   const [clienteExistenteId, setClienteExistenteId] = useState<string | undefined>(initialClienteId);
   const [modalidade, setModalidade] = useState<ModalidadeContrato>('juros_mensais');
   const [nome, setNome] = useState('');
+  const [cpf, setCpf] = useState('');
+  const [endereco, setEndereco] = useState('');
   const [referencia, setReferencia] = useState('');
   const [telefone, setTelefone] = useState('');
   const [diaVencimento, setDiaVencimento] = useState('1');
@@ -83,6 +88,8 @@ export function NovoEmprestimoDrawer({
       if (cli) {
         setClienteExistenteId(cli.id);
         setNome(cli.nome);
+        setCpf(formatCpfBR(cli.cpf ?? ''));
+        setEndereco(cli.endereco ?? '');
         setReferencia(cli.referencia ?? '');
         setTelefone(formatPhoneBR(cli.telefone));
         return;
@@ -91,6 +98,8 @@ export function NovoEmprestimoDrawer({
 
     setClienteExistenteId(undefined);
     setNome('');
+    setCpf('');
+    setEndereco('');
     setReferencia('');
     setTelefone('');
   }, [open, initialClienteId, clientes]);
@@ -145,6 +154,8 @@ export function NovoEmprestimoDrawer({
     if (!cli) return;
     setClienteExistenteId(cli.id);
     setNome(cli.nome);
+    setCpf(formatCpfBR(cli.cpf ?? ''));
+    setEndereco(cli.endereco ?? '');
     setReferencia(cli.referencia ?? '');
     setTelefone(formatPhoneBR(cli.telefone));
   };
@@ -156,6 +167,10 @@ export function NovoEmprestimoDrawer({
 
     if (!nome.trim()) {
       nextErrors.nome = 'Informe o nome do cliente.';
+    }
+    const cpfDigits = stripCpfDigits(cpf);
+    if (!isValidCpfDigits(cpfDigits)) {
+      nextErrors.cpf = 'Informe um CPF válido com 11 dígitos.';
     }
     const phoneDigits = stripDigits(telefone);
     if (phoneDigits.length > 0 && phoneDigits.length < 10) {
@@ -188,6 +203,8 @@ export function NovoEmprestimoDrawer({
       clienteExistenteId,
       modalidade,
       nome: nome.trim(),
+      cpf: cpfDigits,
+      endereco: endereco.trim(),
       referencia: referencia.trim(),
       telefone: stripDigits(telefone),
       diaVencimento: Math.min(31, Math.max(1, diaNum)),
@@ -380,6 +397,44 @@ export function NovoEmprestimoDrawer({
                   value={referencia}
                   onChange={(e) => setReferencia(e.target.value)}
                   placeholder="Ex: Lanterneiro, Oficina"
+                  className="min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base"
+                  style={{ borderColor: 'var(--p-border-strong)' }}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="novo-cpf" className="mb-1.5 block text-sm font-medium" style={{ color: 'var(--p-ink-strong)' }}>
+                  CPF do Cliente *
+                </label>
+                <input
+                  id="novo-cpf"
+                  type="text"
+                  inputMode="numeric"
+                  value={cpf}
+                  onChange={(e) => setCpf(formatCpfBR(e.target.value))}
+                  placeholder="000.000.000-00"
+                  className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base"
+                  style={{ borderColor: errors.cpf ? 'var(--p-danger-ink)' : 'var(--p-border-strong)' }}
+                />
+                {errors.cpf ? (
+                  <p className="mt-1 text-xs font-medium" style={{ color: 'var(--p-danger-ink)' }}>{errors.cpf}</p>
+                ) : (
+                  <p className="mt-1 text-xs" style={{ color: 'var(--p-muted)' }}>Obrigatório para emissão do termo jurídico.</p>
+                )}
+              </div>
+
+              <div>
+                <label htmlFor="novo-endereco" className="mb-1.5 block text-sm font-medium" style={{ color: 'var(--p-ink-strong)' }}>
+                  Endereço / Cidade (Opcional)
+                </label>
+                <input
+                  id="novo-endereco"
+                  type="text"
+                  value={endereco}
+                  onChange={(e) => setEndereco(e.target.value)}
+                  placeholder="Rua, bairro ou cidade"
                   className="min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base"
                   style={{ borderColor: 'var(--p-border-strong)' }}
                 />

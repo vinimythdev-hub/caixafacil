@@ -23,6 +23,7 @@ import {
   renderPortalVerifyPage,
 } from './portalHtml.js';
 import { crc16ccitt } from '../shared/pixBrCode.mjs';
+import { detectDocumentMimeType, sanitizeDocumentFilename, sha256Hex } from './documentUtils.js';
 import { validateCaixaFacilData, validateFullBackupV2 } from '../shared/validateData.mjs';
 import { extractOperationalAuditEvents } from '../shared/operationalAudit.mjs';
 import { computeLedgerSummaryForMonth } from '../shared/ledgerSummary.mjs';
@@ -944,5 +945,72 @@ describe('Autenticação, revogação de sessão, rate limit e persistência', (
     const pgEvent = events.find((e) => e.action === 'PAYMENT_RECEIVED');
     expect(pgEvent?.details.codigoComprovante).toBe('E123456PIX');
     expect(pgEvent?.details.clienteNome).toBe('Luciana');
+  });
+
+  it('valida magic bytes anti-XSS, persiste documentos com SHA-256 e valida CPF no estado', async () => {
+    expect(detectDocumentMimeType(Buffer.from('<svg onload="alert(1)"></svg>'))).toBeNull();
+    expect(detectDocumentMimeType(Buffer.from('<html><script>alert(1)</script></html>'))).toBeNull();
+    const pdfBuf = Buffer.from('%PDF-1.4\n%MockPDFContent\n');
+    expect(detectDocumentMimeType(pdfBuf)).toBe('application/pdf');
+    const jpgBuf = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]);
+    expect(detectDocumentMimeType(jpgBuf)).toBe('image/jpeg');
+    expect(sanitizeDocumentFilename('../termo<script>.pdf', 'application/pdf')).toBe('.._termo_script_.pdf');
+
+    const invalidCpfData = {
+      ...createInitialAppData(),
+      clientes: [{ id: 'c1', nome: 'Teste', cpf: '111.111.111-11', telefone: '11999991111', criadoEm: '2026-12-01T10:00:00.000Z' }],
+    };
+    expect(validateCaixaFacilData(invalidCpfData).ok).toBe(false);
+
+    const validCpfData = {
+      ...createInitialAppData(),
+      clientes: [{ id: 'c1', nome: 'Teste', cpf: '529.982.247-25', telefone: '11999991111', criadoEm: '2026-12-01T10:00:00.000Z' }],
+    };
+    const checked = validateCaixaFacilData(validCpfData);
+    expect(checked.ok).toBe(true);
+    if (checked.ok) {
+      expect(checked.data.clientes[0].cpf).toBe('52998224725');
+    }
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'caixafacil-docs-test-'));
+    const origDbUrl = process.env.DATABASE_URL;
+    delete process.env.DATABASE_URL;
+    try {
+      const db = createDatabase({ rootDir: tmpDir });
+      await db.init();
+      const admin = await db.createInitialUser('admin', await hashSecret('SenhaForte123!'), createInitialAppData());
+      const ledgerId = await db.getDefaultLedgerIdForUser(admin);
+      const hash = sha256Hex(pdfBuf);
+
+      const saved = await db.saveLoanDocument({
+        id: 'doc-teste-001',
+        ledgerId,
+        emprestimoId: 'emp-1',
+        clienteId: 'cli-1',
+        docType: 'termo_assinado',
+        filename: 'termo_assinado.pdf',
+        mimeType: 'application/pdf',
+        buffer: pdfBuf,
+        sha256: hash,
+        userId: admin.id,
+      });
+      expect(saved.sha256).toBe(hash);
+      expect(saved.byteSize).toBe(pdfBuf.length);
+
+      const list = await db.listLoanDocuments({ ledgerId, emprestimoId: 'emp-1' });
+      expect(list).toHaveLength(1);
+      expect(list[0].id).toBe('doc-teste-001');
+
+      const fileRes = await db.getLoanDocumentFile({ ledgerId, documentId: 'doc-teste-001' });
+      expect(fileRes?.buffer.equals(pdfBuf)).toBe(true);
+
+      const deleted = await db.deleteLoanDocument({ ledgerId, documentId: 'doc-teste-001' });
+      expect(deleted?.id).toBe('doc-teste-001');
+      expect(await db.getLoanDocumentFile({ ledgerId, documentId: 'doc-teste-001' })).toBeNull();
+      await db.close();
+    } finally {
+      if (origDbUrl !== undefined) process.env.DATABASE_URL = origDbUrl;
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

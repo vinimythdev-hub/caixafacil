@@ -1,3 +1,4 @@
+import { isValidCpfDigits, stripCpfDigits } from './cpf.mjs';
 import { sanitizePixConfig } from './pixBrCode.mjs';
 
 function isPlainObject(v) {
@@ -47,9 +48,22 @@ export function validateCaixaFacilData(raw) {
     if (c.observacoes !== undefined && typeof c.observacoes !== 'string') {
       return { ok: false, error: `Observação inválida no cliente "${c.nome}".` };
     }
+    if (c.endereco !== undefined && typeof c.endereco !== 'string') {
+      return { ok: false, error: `Endereço inválido no cliente "${c.nome}".` };
+    }
+    let cleanCpf;
+    if (c.cpf !== undefined && String(c.cpf).trim() !== '') {
+      const digits = stripCpfDigits(c.cpf);
+      if (!isValidCpfDigits(digits)) {
+        return { ok: false, error: `CPF inválido no cliente "${c.nome}".` };
+      }
+      cleanCpf = digits;
+    }
     clientes.push({
       id: c.id.trim(),
       nome: c.nome.trim(),
+      ...(cleanCpf ? { cpf: cleanCpf } : {}),
+      ...(c.endereco && c.endereco.trim() ? { endereco: c.endereco.trim().slice(0, 200) } : {}),
       referencia: c.referencia ? c.referencia.trim() : undefined,
       telefone: c.telefone,
       observacoes: c.observacoes ? c.observacoes.trim() : undefined,
@@ -222,6 +236,15 @@ export function validateCaixaFacilData(raw) {
     if (isNonEmptyString(e.contratoDestinoId)) {
       baseEmp.contratoDestinoId = e.contratoDestinoId.trim().slice(0, 80);
     }
+    if (isNonEmptyString(e.termoCodigo)) {
+      baseEmp.termoCodigo = e.termoCodigo.trim().slice(0, 60);
+    }
+    if (isNonEmptyString(e.termoEmitidoEm)) {
+      baseEmp.termoEmitidoEm = e.termoEmitidoEm.trim().slice(0, 40);
+    }
+    if (isNonEmptyString(e.termoHashSha256) && /^[a-f0-9]{64}$/i.test(e.termoHashSha256.trim())) {
+      baseEmp.termoHashSha256 = e.termoHashSha256.trim().toLowerCase();
+    }
     emprestimos.push(baseEmp);
   }
 
@@ -320,6 +343,25 @@ export function validateCaixaFacilData(raw) {
     return { ok: false, error: pixCheck.error };
   }
 
+  let credorConfig;
+  if (raw.credorConfig !== undefined && raw.credorConfig !== null) {
+    if (!isPlainObject(raw.credorConfig)) {
+      return { ok: false, error: 'Dados do credor inválidos.' };
+    }
+    const nomeCompleto = typeof raw.credorConfig.nomeCompleto === 'string' ? raw.credorConfig.nomeCompleto.trim().slice(0, 120) : '';
+    const cpfCnpj = typeof raw.credorConfig.cpfCnpj === 'string' ? raw.credorConfig.cpfCnpj.trim().slice(0, 24) : '';
+    const cidadeUf = typeof raw.credorConfig.cidadeUf === 'string' ? raw.credorConfig.cidadeUf.trim().slice(0, 80) : '';
+    const endereco = typeof raw.credorConfig.endereco === 'string' ? raw.credorConfig.endereco.trim().slice(0, 200) : '';
+    if (nomeCompleto || cpfCnpj || cidadeUf || endereco) {
+      credorConfig = {
+        nomeCompleto,
+        ...(cpfCnpj ? { cpfCnpj } : {}),
+        ...(cidadeUf ? { cidadeUf } : {}),
+        ...(endereco ? { endereco } : {}),
+      };
+    }
+  }
+
   return {
     ok: true,
     data: {
@@ -335,6 +377,7 @@ export function validateCaixaFacilData(raw) {
           ? raw.whatsappTemplateRecibo
           : 'Olá, [Nome]! Confirmando o recebimento de [Juro] referente a [Mês/Ano]. Muito obrigado!',
       ...(pixCheck.pixConfig ? { pixConfig: pixCheck.pixConfig } : {}),
+      ...(credorConfig ? { credorConfig } : {}),
       ...(metaMensalLucroCents ? { metaMensalLucroCents } : {}),
       ...(sociosAtivos ? { sociosAtivos: true } : {}),
       ...(socios && socios.length > 0 ? { socios } : {}),
