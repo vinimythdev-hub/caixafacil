@@ -224,7 +224,7 @@ export function TermosDocsView({
               Termos de Empréstimo e Documentos
             </h2>
             <p className="text-sm" style={{ color: 'var(--p-muted)' }}>
-              Emita contratos com CPF válido (CPC art. 784, III) e guarde termos assinados, RG/CNH e comprovantes.
+              Emita termos de empréstimo (CPF opcional) e guarde termos assinados, RG/CNH e comprovantes.
             </p>
           </div>
 

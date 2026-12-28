@@ -1304,8 +1304,8 @@ export function DetalhesEmprestimoDrawer({
                   </h3>
                   <p className="mt-0.5 text-xs" style={{ color: 'var(--p-muted)' }}>
                     {emprestimo.termoCodigo
-                      ? `Emitido (${emprestimo.termoCodigo}) • CPF ${cliente.cpf ? formatCpfBR(cliente.cpf) : 'pendente'}`
-                      : 'Gere o documento particular com CPF, cláusulas e assinaturas.'}
+                      ? `Emitido (${emprestimo.termoCodigo}) • ${cliente.cpf ? `CPF ${formatCpfBR(cliente.cpf)}` : 'sem CPF'}`
+                      : 'Gere o documento particular (CPF opcional), cláusulas e assinaturas.'}
                   </p>
                 </div>
                 <button

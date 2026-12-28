@@ -15,7 +15,7 @@ export interface NovoEmprestimoPayload {
   clienteExistenteId?: string;
   modalidade: ModalidadeContrato;
   nome: string;
-  cpf: string;
+  cpf?: string;
   endereco: string;
   referencia: string;
   telefone: string;
@@ -169,8 +169,8 @@ export function NovoEmprestimoDrawer({
       nextErrors.nome = 'Informe o nome do cliente.';
     }
     const cpfDigits = stripCpfDigits(cpf);
-    if (!isValidCpfDigits(cpfDigits)) {
-      nextErrors.cpf = 'Informe um CPF válido com 11 dígitos.';
+    if (cpfDigits.length > 0 && !isValidCpfDigits(cpfDigits)) {
+      nextErrors.cpf = 'CPF inválido. Deixe em branco ou informe 11 dígitos válidos.';
     }
     const phoneDigits = stripDigits(telefone);
     if (phoneDigits.length > 0 && phoneDigits.length < 10) {
@@ -203,7 +203,7 @@ export function NovoEmprestimoDrawer({
       clienteExistenteId,
       modalidade,
       nome: nome.trim(),
-      cpf: cpfDigits,
+      cpf: cpfDigits || undefined,
       endereco: endereco.trim(),
       referencia: referencia.trim(),
       telefone: stripDigits(telefone),
@@ -406,7 +406,7 @@ export function NovoEmprestimoDrawer({
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="novo-cpf" className="mb-1.5 block text-sm font-medium" style={{ color: 'var(--p-ink-strong)' }}>
-                  CPF do Cliente *
+                  CPF do Cliente (Opcional)
                 </label>
                 <input
                   id="novo-cpf"
@@ -421,7 +421,7 @@ export function NovoEmprestimoDrawer({
                 {errors.cpf ? (
                   <p className="mt-1 text-xs font-medium" style={{ color: 'var(--p-danger-ink)' }}>{errors.cpf}</p>
                 ) : (
-                  <p className="mt-1 text-xs" style={{ color: 'var(--p-muted)' }}>Obrigatório para emissão do termo jurídico.</p>
+                  <p className="mt-1 text-xs" style={{ color: 'var(--p-muted)' }}>Opcional; se preenchido, será validado e incluído no termo.</p>
                 )}
               </div>
 

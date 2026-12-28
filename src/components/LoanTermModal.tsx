@@ -75,6 +75,7 @@ export function LoanTermModal({
 
   const cpfDigits = stripCpfDigits(cpfInput);
   const cpfValido = isValidCpfDigits(cpfDigits);
+  const cpfValidoOuVazio = cpfDigits.length === 0 || cpfValido;
   const fixa = isDividaFixa(emprestimo);
   const principalCents = fixa
     ? emprestimo.valorOriginalDivida ?? emprestimo.valorEmprestado
@@ -119,20 +120,21 @@ export function LoanTermModal({
   );
 
   useEffect(() => {
-    if (!open || !cpfValido) return;
+    if (!open || !cpfValidoOuVazio) return;
     let cancelled = false;
     computeSha256Hex(canonicalString).then((hex) => {
       if (cancelled) return;
       setHashPreview(hex);
+      const shouldSaveCpf = cpfValido && cliente.cpf !== cpfDigits;
       if (
         emprestimo.termoCodigo !== codigoTermo ||
         emprestimo.termoHashSha256 !== hex ||
-        cliente.cpf !== cpfDigits
+        shouldSaveCpf
       ) {
         onSaveTermInfo({
           emprestimoId: emprestimo.id,
           clienteId: cliente.id,
-          clienteCpf: cpfDigits,
+          ...(cpfValido ? { clienteCpf: cpfDigits } : {}),
           termoCodigo: codigoTermo,
           termoEmitidoEm: emitidoEm,
           termoHashSha256: hex,
@@ -145,6 +147,7 @@ export function LoanTermModal({
   }, [
     open,
     cpfValido,
+    cpfValidoOuVazio,
     canonicalString,
     codigoTermo,
     emitidoEm,
@@ -159,10 +162,10 @@ export function LoanTermModal({
 
   if (!open) return null;
 
-  const handleSaveCpfOnly = (e: React.FormEvent) => {
+  const handleSaveCpfOptional = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!cpfValido) {
-      setCpfErro('Informe um CPF válido de 11 dígitos para emitir o termo.');
+    if (cpfDigits.length > 0 && !cpfValido) {
+      setCpfErro('CPF inválido. Deixe em branco para emitir sem CPF ou informe 11 dígitos válidos.');
       return;
     }
     setCpfErro('');
@@ -194,7 +197,7 @@ export function LoanTermModal({
           </div>
 
           <div className="flex items-center gap-2">
-            {cpfValido && (
+            {cpfValidoOuVazio && (
               <button
                 type="button"
                 onClick={() => window.print()}
@@ -217,45 +220,61 @@ export function LoanTermModal({
           </div>
         </div>
 
-        {/* Regularização rápida de CPF para clientes legados sem CPF */}
-        {!cpfValido ? (
+        {/* CPF opcional para clientes sem CPF cadastrado */}
+        {!cpfValido && (
           <form
-            onSubmit={handleSaveCpfOnly}
-            className="no-print rounded-xl border bg-white p-5 shadow-md"
+            onSubmit={handleSaveCpfOptional}
+            className="no-print rounded-xl border bg-white p-4 shadow-sm"
             style={{ borderColor: 'var(--p-border-strong)' }}
           >
-            <h3 className="text-base font-bold" style={{ color: 'var(--p-ink-strong)' }}>
-              CPF obrigatório para emitir o Termo Jurídico
-            </h3>
-            <p className="mt-1 text-sm" style={{ color: 'var(--p-muted)' }}>
-              O cliente <strong>{cliente.nome}</strong> ainda não possui CPF válido cadastrado. Informe o CPF abaixo para qualificar o documento conforme o Código Civil.
-            </p>
-            <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
-              <div className="flex-1 sm:max-w-xs">
-                <label htmlFor="termo-cpf-regularizar" className="mb-1 block text-xs font-semibold" style={{ color: 'var(--p-ink-strong)' }}>
-                  CPF do Devedor *
-                </label>
-                <input
-                  id="termo-cpf-regularizar"
-                  type="text"
-                  inputMode="numeric"
-                  value={cpfInput}
-                  onChange={(e) => {
-                    setCpfErro('');
-                    setCpfInput(formatCpfBR(e.target.value));
-                  }}
-                  placeholder="000.000.000-00"
-                  className="tabular-nums min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-base"
-                  style={{ borderColor: cpfErro ? 'var(--p-danger-ink)' : 'var(--p-border-strong)' }}
-                />
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <div className="flex-1">
+                <h3 className="text-sm font-bold" style={{ color: 'var(--p-ink-strong)' }}>
+                  CPF do Devedor (Opcional)
+                </h3>
+                <p className="mt-0.5 text-xs" style={{ color: 'var(--p-muted)' }}>
+                  Você já pode imprimir o termo abaixo sem CPF, ou informar o CPF de <strong>{cliente.nome}</strong> caso queira incluí-lo automaticamente.
+                </p>
               </div>
-              <button
-                type="submit"
-                className="min-h-11 rounded-lg px-5 py-2 text-sm font-semibold"
-                style={{ backgroundColor: 'var(--p-action)', color: 'var(--p-action-ink)' }}
-              >
-                Validar CPF e Gerar Termo
-              </button>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                <div className="sm:w-48">
+                  <label htmlFor="termo-cpf-regularizar" className="sr-only">
+                    CPF do Devedor (Opcional)
+                  </label>
+                  <input
+                    id="termo-cpf-regularizar"
+                    type="text"
+                    inputMode="numeric"
+                    value={cpfInput}
+                    onChange={(e) => {
+                      const nextVal = formatCpfBR(e.target.value);
+                      const nextDigits = stripCpfDigits(nextVal);
+                      setCpfInput(nextVal);
+                      if (nextDigits.length > 0 && !isValidCpfDigits(nextDigits)) {
+                        setCpfErro('CPF incompleto ou inválido (limpe o campo para emitir sem CPF).');
+                      } else {
+                        setCpfErro('');
+                      }
+                    }}
+                    placeholder="000.000.000-00"
+                    className="tabular-nums min-h-10 w-full rounded-lg border bg-white px-3 py-1.5 text-sm"
+                    style={{ borderColor: cpfErro ? 'var(--p-danger-ink)' : 'var(--p-border-strong)' }}
+                  />
+                </div>
+                {cpfInput && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCpfInput('');
+                      setCpfErro('');
+                    }}
+                    className="min-h-10 rounded-lg border bg-white px-3 py-1.5 text-xs font-semibold hover:bg-[#ebf0ee]"
+                    style={{ borderColor: 'var(--p-border-strong)', color: 'var(--p-ink-strong)' }}
+                  >
+                    Limpar CPF
+                  </button>
+                )}
+              </div>
             </div>
             {cpfErro && (
               <p className="mt-2 text-xs font-semibold" style={{ color: 'var(--p-danger-ink)' }}>
@@ -263,8 +282,9 @@ export function LoanTermModal({
               </p>
             )}
           </form>
-        ) : (
-          <>
+        )}
+
+        <>
             {/* Alerta jurídico discreto na tela */}
             <div
               className="no-print flex items-start gap-2.5 rounded-xl border px-4 py-3 text-xs"
@@ -316,7 +336,12 @@ export function LoanTermModal({
                   {credorCidade ? `, ${credorCidade}` : ''}.
                 </p>
                 <p>
-                  <strong>MUTUÁRIO (DEVEDOR):</strong> {cliente.nome}, inscrito no <strong>CPF nº {formatCpfBR(cpfDigits)}</strong>
+                  <strong>MUTUÁRIO (DEVEDOR):</strong> {cliente.nome}
+                  {cpfValido ? (
+                    <>
+                      , inscrito no <strong>CPF nº {formatCpfBR(cpfDigits)}</strong>
+                    </>
+                  ) : null}
                   {cliente.telefone ? `, telefone/WhatsApp ${formatPhoneBR(cliente.telefone)}` : ''}
                   {cliente.endereco ? `, endereço ${cliente.endereco}` : ''}
                   {cliente.referencia ? ` (Ref.: ${cliente.referencia})` : ''}.
@@ -388,7 +413,7 @@ export function LoanTermModal({
               <section className="mt-8 grid grid-cols-2 gap-x-8 gap-y-8 text-xs text-[#111111]">
                 <div className="border-t border-[#111111] pt-2 text-center">
                   <div className="font-bold">{cliente.nome}</div>
-                  <div>MUTUÁRIO (DEVEDOR) — CPF: {formatCpfBR(cpfDigits)}</div>
+                  <div>MUTUÁRIO (DEVEDOR) — {cpfValido ? `CPF: ${formatCpfBR(cpfDigits)}` : 'CPF: _____ . _____ . _____ - ___'}</div>
                 </div>
                 <div className="border-t border-[#111111] pt-2 text-center">
                   <div className="font-bold">{credorNome}</div>
@@ -411,8 +436,7 @@ export function LoanTermModal({
                 <div className="font-mono break-all">Integridade SHA-256: {hashPreview || 'calculando...'}</div>
               </footer>
             </article>
-          </>
-        )}
+        </>
       </div>
     </div>
   );

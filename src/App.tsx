@@ -940,7 +940,7 @@ export function App() {
       nextClientes.push({
         id: clienteId,
         nome: payload.nome,
-        cpf: payload.cpf,
+        ...(payload.cpf ? { cpf: payload.cpf } : {}),
         ...(payload.endereco ? { endereco: payload.endereco } : {}),
         referencia: payload.referencia || undefined,
         telefone: payload.telefone,
