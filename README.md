@@ -12,15 +12,16 @@ O **CaixaFácil** é uma aplicação web e PWA instalável (Desktop e Android) d
 - **Juros Mensais e Dívida Fixa Sem Juros:** suporte a aportes, abatimentos, encargos opcionais por atraso (multa fixa e juro diário), quitação integral e **renegociação de contrato em 1 clique** mantendo vínculo histórico entre o acordo encerrado e o novo.
 - **Financeiro, Metas e Sócios:** fluxo de caixa cronológico sem dupla contagem em renegociações, acompanhamento de **Previsto vs. Realizado**, meta mensal configurável, divisão exata de lucros entre sócios/investidores em centavos inteiros e exportação `.csv` com proteção contra formula injection.
 - **Portal do Cliente, PIX BR Code e WhatsApp:** página isolada por token HMAC e verificação dos 4 últimos dígitos do telefone, geração de **QR Code e PIX Copia e Cola** no padrão EMV do Banco Central, comprovante público por link direto no WhatsApp e trava anti-duplicidade pelo ID E2E da transação PIX.
-- **Impressão A4 Dedicada (`@media print`):** geração de folha em branco pautada para preenchimento à caneta ou agenda preenchida do mês para cobrança em campo.
-- **Multiusuário, Cadernetas e Auditoria no Servidor:** múltiplas cadernetas isoladas por usuário, permissões granulares por perfil, bloqueio opcional por PIN de 4 dígitos, backup completo `v2` e log de auditoria operacional.
+- **Impressão A4 Dedicada (`@media print`):** presets rápidos, ordenação por urgência, prévia mobile e geração de folha pautada para campo ou agenda preenchida do mês.
+- **Termos Jurídicos A4, CPF Opcional e Cofre de Documentos:** aba dedicada **Termos & Docs** para emitir Termo de Empréstimo e Confissão de Dívida (A4, valor por extenso, código rastreável e hash SHA-256), validação matemática opcional de CPF e guarda segura de documentos assinados, RG/CNH e comprovantes com validação de magic bytes anti-XSS no servidor.
+- **Multiusuário, Cadernetas e Auditoria no Servidor:** múltiplas cadernetas isoladas por usuário, permissões granulares por perfil, bloqueio opcional por PIN de 4 dígitos (com desbloqueio automático no 4º dígito), backup completo `v2` e log de auditoria operacional.
 
 ## Decisões de Engenharia
 
 1. **Fila offline que não sobrescreve outros operadores:** quando o celular fica sem sinal 4G, o PWA não envia um JSON antigo inteiro ao reconectar. Ele enfileira ações com IDs idempotentes no armazenamento local; assim que a rede volta, busca a revisão mais recente no servidor, reaplica cada pagamento em cima dela e valida a concorrência com `expectedRevision` (`HTTP 409`).
 2. **Auditoria operacional calculada exclusivamente no servidor:** o navegador nunca envia eventos prontos de log. Em cada `PUT /api/state`, o servidor compara o estado anterior com o novo em [operationalAudit.mjs](shared/operationalAudit.mjs) e registra quem recebeu, estornou, quitou, renegociou ou lançou no caixa.
 3. **Divisão de lucros em centavos exatos e BR Code EMV nativo:** os cálculos financeiros usam inteiros de centavos e o método de maior resto (Hamilton) para nunca sobrar ou faltar `R$ 0,01` entre sócios, além de montar e assinar payloads PIX (`CRC16-CCITT`) diretamente em [pixBrCode.mjs](shared/pixBrCode.mjs).
-4. **Carregamento sob demanda e backend modular:** o frontend divide visões e gavetas secundárias com `React.lazy` (reduzindo o bundle inicial de `668,7 KB` para `396,93 kB`, `113,30 kB` gzip), enquanto o backend separa rotas públicas, autenticação, admin e cadernetas com cache em memória no armazenamento JSON local ([localStore.js](server/localStore.js)).
+4. **Carregamento sob demanda e backend modular:** o frontend divide visões e gavetas secundárias com `React.lazy` (`AdminHubView`, `FinanceiroView`, `PrintCenterView`, `TermosDocsView`, `ClientesView`, `QuitadosView` e modais/gavetas), enquanto o backend separa rotas públicas, autenticação, admin, documentos e cadernetas com cache em memória no armazenamento JSON local ([localStore.js](server/localStore.js)).
 
 ## Arquitetura do Projeto
 
@@ -29,21 +30,24 @@ O **CaixaFácil** é uma aplicação web e PWA instalável (Desktop e Android) d
 ├── server/
 │   ├── auth.js                # Sessões HMAC (HttpOnly), PIN, scrypt e RateLimiter
 │   ├── db.js                  # Camada PostgreSQL (pg) com fallback automático para local-file
+│   ├── documentUtils.js       # Validação de magic bytes anti-XSS, SHA-256 e armazenamento de anexos
 │   ├── localStore.js          # Cache em memória (mtime/size) e gravação atômica local
 │   ├── httpUtils.js           # Guardas de sessão/PIN, headers CSP/segurança e parsers JSON/form
 │   ├── portalHtml.js          # Renderização server-side do Portal do Cliente e QR Code PIX
 │   ├── receiptHtml.js         # Renderização pública de comprovantes (/r/:code)
 │   └── routes/                # publicRoutes, authRoutes, adminRoutes e workspaceRoutes
 ├── shared/
+│   ├── cpf.mjs                # Validação matemática, formatação e máscara LGPD de CPF
 │   ├── format.mjs             # Formatadores BRL, datas BR/ISO e escape HTML/JSON compartilhados
 │   ├── permissions.mjs        # Matriz de papéis, permissões e validação server-side de mutações
 │   ├── operationalAudit.mjs   # Extração de eventos de auditoria a partir do diff de caderneta
 │   ├── ledgerSummary.mjs      # Resumo mensal consolidado entre cadernetas no painel admin
 │   ├── pixBrCode.mjs          # Gerador de BR Code EMV / CRC16-CCITT
-│   └── validateData.mjs       # Validação de schema da caderneta e backup completo v2
+│   ├── validateData.mjs       # Validação de schema da caderneta e backup completo v2
+│   └── valorExtenso.mjs       # Conversão de valores em reais para extenso (termos A4)
 └── src/
     ├── App.tsx                # Shell operacional, navegação PWA, sincronização offline e lazy loading
-    ├── components/            # AgendaView, FinanceiroView, AdminHubView e subseções em drawer/
+    ├── components/            # AgendaView, FinanceiroView, TermosDocsView, PrintCenterView, AdminHubView, LoanTermModal e drawer/
     └── domain/finance/        # Regras financeiras divididas em dates, loans, cashflow e partners
 ```
 
@@ -52,7 +56,7 @@ O **CaixaFácil** é uma aplicação web e PWA instalável (Desktop e Android) d
 - **Frontend:** React 19, TypeScript, Vite 6, Tailwind CSS 4, Lucide Icons
 - **Backend:** Node.js HTTP nativo, sessões HMAC assinadas, `scrypt` assíncrono para senhas e PIN
 - **Banco de Dados:** PostgreSQL (`pg`) com migração e fallback automático para arquivo local JSON (`DATA_DIR`)
-- **Testes:** `42` testes automatizados em `7` suítes no Vitest (`finance`, `offlineQueue`, `pixBrCode`, `receipt`, `storage`, `adminHelpers` e `server`) e suíte E2E automatizada em Chrome headless (desktop e mobile offline/online)
+- **Testes:** `46` testes automatizados em `8` suítes no Vitest (`finance`, `offlineQueue`, `pixBrCode`, `receipt`, `storage`, `adminHelpers`, `cpfAndExtenso` e `server`) e verificação em navegador headless (desktop e mobile)
 
 ## Como Rodar Localmente
 
